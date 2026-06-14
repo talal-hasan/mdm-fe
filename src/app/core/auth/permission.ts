@@ -33,6 +33,7 @@ export class Permission {
   }
 
   canAny(permissions: string[]): boolean {
+    if (!environment.authEnabled) return true;
     const owned = this.readRoles(this.keycloak?.tokenParsed as ParsedToken | undefined);
     return permissions.some((p) => owned.includes(p));
   }

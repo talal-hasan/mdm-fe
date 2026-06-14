@@ -4,6 +4,7 @@ import { ScrollingModule } from '@angular/cdk/scrolling';
 import { Permission } from '../../core/auth/permission';
 import { InventoryListStore } from './inventory-list.store';
 import { ItemStatus } from './inventory.types';
+import { Router } from '@angular/router';
 
 @Component({
   selector: 'app-inventory-list',
@@ -15,7 +16,7 @@ import { ItemStatus } from './inventory.types';
 export class InventoryList {
   protected store = inject(InventoryListStore);
   protected perms = inject(Permission);
- 
+  private router = inject(Router);
   protected readonly createPerms = [
     'item.create.ECRU',
     'item.create.DYED',
@@ -61,4 +62,6 @@ export class InventoryList {
   protected statusLabel(s: ItemStatus): string {
     return s === 'PendingL2' ? 'Pending L2' : s;
   }
+
+  protected newItem() { this.router.navigate(['/inventory/new']); }
 }

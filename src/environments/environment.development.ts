@@ -1,5 +1,5 @@
 export const environment = {
-  authEnabled: false,
+  authEnabled: true,
   production: false,
   keycloak: {
     url: 'http://10.111.0.108:9090',

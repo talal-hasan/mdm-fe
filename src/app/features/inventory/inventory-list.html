@@ -2,7 +2,7 @@
   <header class="inv__top">
     <div class="inv__actions">
       @if (perms.canAny(createPerms)) {
-        <button class="btn btn--primary" type="button">+ New item</button>
+        <button class="btn btn--primary" type="button" (click)="newItem()">+ New item</button>
       }
       @if (perms.can('item.import')) { <button class="btn" type="button">Import</button> }
       @if (perms.can('item.pushToErp')) { <button class="btn" type="button">ERP push</button> }

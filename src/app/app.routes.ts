@@ -14,6 +14,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/inventory/inventory-list').then((m) => m.InventoryList),
       },
       {
+        path: 'inventory/new',
+        canActivate: [authGuard],
+        data: { roles: ['item.create.ECRU', 'item.create.DYED', 'item.create.TWISTING', 'item.create.COVERING'] },
+        loadComponent: () => import('./features/item-wizard/item-wizard').then((m) => m.ItemWizard),
+      },
+      {
         path: 'requested',
         canActivate: [authGuard],
         data: { roles: ['request.view.own', 'request.view.all'], title: 'Requested items' },
