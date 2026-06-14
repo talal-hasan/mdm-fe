@@ -1,0 +1,42 @@
+<header class="bar">
+  <a class="bar__brand" routerLink="/inventory">
+    <span class="bar__logo">M</span>
+    <span class="bar__brandtext">MDM</span>
+  </a>
+
+  <div class="bar__menu">
+    @if (pageCount() > 1) {
+      <button class="bar__chev" type="button" [disabled]="!canPrev()" (click)="prev()" aria-label="Previous">&#8249;</button>
+    }
+    <div class="bar__window">
+      <div class="bar__track" [style.transform]="'translateX(' + -page() * 100 + '%)'">
+        @for (pg of pages(); track $index) {
+          <div class="bar__page">
+            @for (n of pg; track n.link) {
+              <a [routerLink]="n.link" routerLinkActive="is-active">{{ n.label }}</a>
+            }
+          </div>
+        }
+      </div>
+    </div>
+    @if (pageCount() > 1) {
+      <button class="bar__chev" type="button" [disabled]="!canNext()" (click)="next()" aria-label="Next">&#8250;</button>
+    }
+  </div>
+
+  <div class="bar__right">
+    <button class="bar__icon" type="button" aria-label="Search">&#9906;</button>
+    <div class="bar__user">
+      <span class="bar__avatar">{{ initials() }}</span>
+      <span class="bar__meta">
+        <span class="bar__name">{{ perms.username() || 'dev' }}</span>
+        <span class="bar__role">{{ role() }}</span>
+      </span>
+    </div>
+    <button class="bar__icon" type="button" aria-label="Sign out">&#8677;</button>
+  </div>
+</header>
+
+<main class="content">
+  <router-outlet />
+</main>

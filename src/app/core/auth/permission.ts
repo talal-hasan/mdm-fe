@@ -44,4 +44,4 @@ export class Permission {
   }
 }
 
-const DEV_ROLES = ['item.view', 'item.create.ECRU', 'masterdata.manage'];
+const DEV_ROLES = ['item.view', 'item.create.ECRU', 'masterdata.manage', 'request.view.all', 'item.approve.L1'];

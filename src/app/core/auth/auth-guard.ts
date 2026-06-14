@@ -23,7 +23,10 @@ const check = async (
   }
 
   const required: string[] = route.data['roles'] ?? [];
-  if (required.length && !required.every((r) => perms.can(r))) {
+  // if (required.length && !required.every((r) => perms.can(r))) {
+  //   return router.parseUrl('/forbidden');
+  // }
+  if (required.length && !perms.canAny(required)) {
     return router.parseUrl('/forbidden');
   }
   return true;
