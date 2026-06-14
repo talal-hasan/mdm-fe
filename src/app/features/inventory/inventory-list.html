@@ -1,1 +1,90 @@
-<p>inventory-list works!</p>
+<div class="inv">
+  <header class="inv__top">
+    <div class="inv__actions">
+      @if (perms.canAny(createPerms)) {
+        <button class="btn btn--primary" type="button">+ New item</button>
+      }
+      @if (perms.can('item.import')) { <button class="btn" type="button">Import</button> }
+      @if (perms.can('item.pushToErp')) { <button class="btn" type="button">ERP push</button> }
+    </div>
+    <div class="inv__topright">
+      <span class="inv__sync">Last sync Jun 7, 05:30 PM</span>
+      @if (perms.can('columns.manage')) {
+        <div class="inv__cols">
+          <button class="iconbtn" type="button" (click)="showCols.set(!showCols())" aria-label="Columns">&#9776;</button>
+          @if (showCols()) {
+            <div class="inv__colsmenu">
+              @for (c of optionalColumns; track c.key) {
+                <label><input type="checkbox" [checked]="isVisible(c.key)" (change)="toggleCol(c.key)" /> {{ c.label }}</label>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </header>
+
+  <div class="inv__filters">
+    <input placeholder="Item code" (input)="onText('itemCode', $any($event.target).value)" />
+    <input class="inv__desc" placeholder="Description" (input)="onText('description', $any($event.target).value)" />
+    <select (change)="onSelect('finish', $any($event.target).value)">
+      <option value="">All finishes</option>
+      <option>Rawwhite</option>
+      <option>Marl</option>
+      <option>Melange</option>
+      <option>Dyed</option>
+    </select>
+    <select (change)="onSelect('group', $any($event.target).value)">
+      <option value="">All groups</option>
+      <option>Spun yarns</option>
+      <option>Filament yarn</option>
+      <option>Elastomeric yarns</option>
+    </select>
+  </div>
+
+  <div class="inv__head">
+    <span class="cell cell--code" (click)="store.setSort('itemCode')">Item code &#8645;</span>
+    <span class="cell cell--desc">Description</span>
+    @if (isVisible('finish')) { <span class="cell cell--finish">Finish</span> }
+    @if (isVisible('group')) { <span class="cell cell--group">Group</span> }
+    @if (isVisible('modified')) { <span class="cell cell--mod" (click)="store.setSort('modified')">Modified &#8645;</span> }
+    @if (isVisible('status')) { <span class="cell cell--status">Status</span> }
+  </div>
+
+  <cdk-virtual-scroll-viewport itemSize="52" class="inv__vp">
+    <div class="inv__row" *cdkVirtualFor="let it of store.items()">
+      <span class="cell cell--code">{{ it.itemCode }}</span>
+      <span class="cell cell--desc">{{ it.description }}</span>
+      @if (isVisible('finish')) { <span class="cell cell--finish">{{ it.finish }}</span> }
+      @if (isVisible('group')) { <span class="cell cell--group">{{ it.group }}</span> }
+      @if (isVisible('modified')) {
+        <span class="cell cell--mod">{{ it.modified ? (it.modified | date: 'dd MMM, y') : '—' }}</span>
+      }
+      @if (isVisible('status')) {
+        <span class="cell cell--status">
+          <span class="pill" [class]="'pill--' + statusClass(it.status)">{{ statusLabel(it.status) }}</span>
+        </span>
+      }
+    </div>
+  </cdk-virtual-scroll-viewport>
+
+  <footer class="inv__foot">
+    <span class="inv__count">{{ store.total() | number }} records · showing {{ store.items().length }}</span>
+    <span class="inv__footright">
+      <label class="inv__per">Per page
+        <select (change)="store.setPageSize(+$any($event.target).value)">
+          @for (n of pageSizes; track n) {
+            <option [value]="n" [selected]="n === store.query().pageSize">{{ n }}</option>
+          }
+        </select>
+      </label>
+      @if (store.hasMore()) {
+        <button class="btn" type="button" [disabled]="store.loading()" (click)="store.loadMore()">
+          {{ store.loading() ? 'Loading…' : 'Load more' }}
+        </button>
+      } @else {
+        <span class="inv__end">End of results</span>
+      }
+    </span>
+  </footer>
+</div>

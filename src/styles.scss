@@ -6,6 +6,14 @@
 // custom components at https://material.angular.dev/guide/theming
 @use '@angular/material' as mat;
 
+:root {
+  --mdm-accent:#2563eb; --mdm-page:#f6f7f9; --mdm-card:#fff; --mdm-border:#e6e8ec;
+  --mdm-text:#1b1f27; --mdm-text-2:#5a6170; --mdm-text-3:#9098a4;
+  --mdm-success:#16a34a; --mdm-success-tint:#e9f7ef;
+  --mdm-warning:#d97706; --mdm-warning-tint:#fcf1e2;
+  --mdm-radius:12px; --mdm-radius-sm:8px;
+}
+
 html {
   height: 100%;
   @include mat.theme((
