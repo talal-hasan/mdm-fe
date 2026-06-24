@@ -9,7 +9,7 @@
       <button class="bar__chev" type="button" [disabled]="!canPrev()" (click)="prev()" aria-label="Previous">&#8249;</button>
     }
     <div class="bar__window">
-      <div class="bar__track" [style.transform]="'translateX(' + -page() * 100 + '%)'">
+      <div class="bar__track" [style.transform]="'translateX(' + -safePage() * 100 + '%)'">
         @for (pg of pages(); track $index) {
           <div class="bar__page">
             @for (n of pg; track n.link) {

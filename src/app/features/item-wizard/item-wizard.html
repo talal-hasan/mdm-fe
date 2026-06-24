@@ -2,7 +2,7 @@
   <header class="wz__head">
     <span class="wz__title">New item</span>
     @if (segment()) { <span class="wz__chip">{{ segment()!.label }} · {{ segment()!.organization }}</span> }
-    @if (selectedType()) { <span class="wz__chip wz__chip--accent">{{ selectedType() }}</span> }
+    @if (selectedType()) { <span class="wz__chip wz__chip--accent">{{ typeLabel() }}</span> }
   </header>
 
   <ol class="wz__rail">
@@ -23,7 +23,7 @@
   <div class="wz__body">
     <section class="wz__main">
       @for (s of [currentStep()]; track s.id) {
-        <div class="wz__panel">
+        <div class="wz__panel" [class.wz__panel--center]="isCardStep()">
           @switch (s.kind) {
             @case ('segment') {
               <h2 class="wz__h">Choose business segment</h2>
@@ -47,6 +47,19 @@
                   </button>
                 }
               </div>
+            }
+            @case ('review') {
+              <h2 class="wz__h">Review &amp; submit</h2>
+              <p class="wz__sub">Confirm the details below. Item code is assigned on approval; duplicates are checked after submit.</p>
+              <div class="wz__reviewdesc">{{ store.description() || '—' }}</div>
+              <dl class="wz__summary">
+                @for (row of summary(); track row.label) {
+                  <div class="wz__srow">
+                    <dt>{{ row.label }}</dt>
+                    <dd>{{ row.value }}</dd>
+                  </div>
+                }
+              </dl>
             }
             @default {
               <h2 class="wz__h">{{ s.title }}</h2>
@@ -79,8 +92,8 @@
     <button type="button" class="wz__btn" (click)="back()">{{ stepIndex() === 0 ? 'Cancel' : 'Back' }}</button>
     <span class="wz__spacer"></span>
     <span class="wz__count">Step {{ stepIndex() + 1 }} of {{ steps().length }}</span>
-    @if (isLast()) {
-      <button type="button" class="wz__btn wz__btn--primary" [disabled]="!canContinue()" (click)="submit()">Submit for approval</button>
+    @if (currentStep().kind === 'review') {
+      <button type="button" class="wz__btn wz__btn--primary" [disabled]="!allValid()" (click)="submit()">Submit for approval</button>
     } @else if (currentStep().kind === 'fields') {
       <button type="button" class="wz__btn wz__btn--primary" [disabled]="!canContinue()" (click)="next()">Continue</button>
     }

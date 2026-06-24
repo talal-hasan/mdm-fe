@@ -90,19 +90,36 @@ export class WizardStore {
     const cfg = this.config();
     if (!cfg) return 0;
     const eff = this.effective();
-    const required = cfg.fields.filter((f) => f.required && (f.visibleWhen?.(eff) ?? true));
+    const required = cfg.fields.filter((f) => this.counts(f, eff) && (f.visibleWhen?.(eff) ?? true));
     if (!required.length) return 0;
-    const filled = required.filter((f) => this.isFilled(eff[f.key])).length;
+    const filled = required.filter((f) => this.fieldFilled(f, eff)).length;
     return Math.round((filled / required.length) * 100);
   });
 
   isStepValid(stepId: string): boolean {
     const eff = this.effective();
     return this.fieldsForStep(stepId).every((f) => {
+      if (f.control === 'hscode') return this.hsValid(eff);
       if (f.required && !this.isFilled(eff[f.key])) return false;
       if (f.control === 'composition' && !this.compositionValid(eff[f.key])) return false;
       return true;
     });
+  }
+
+  // hsCode + hsDescription are a pair: required for import, or whenever a code is set.
+  private hsValid(eff: FormSnapshot): boolean {
+    const required = eff['source'] === 'IMPORT' || this.isFilled(eff['hsCode']);
+    return required ? this.isFilled(eff['hsCode']) && this.isFilled(eff['hsDescription']) : true;
+  }
+
+  private counts(f: FieldDef, eff: FormSnapshot): boolean {
+    if (f.control === 'hscode') return eff['source'] === 'IMPORT';
+    return !!f.required;
+  }
+
+  private fieldFilled(f: FieldDef, eff: FormSnapshot): boolean {
+    if (f.control === 'hscode') return this.isFilled(eff['hsCode']) && this.isFilled(eff['hsDescription']);
+    return this.isFilled(eff[f.key]);
   }
 
   private isFilled(v: unknown): boolean {

@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, afterNextRender } from '@angular/core';
 import { Inventory } from './inventory';
 import { Item, ItemFilters, ItemListQuery } from './inventory.types';
 
@@ -19,7 +19,9 @@ export class InventoryListStore {
   readonly hasMore = computed(() => this.nextCursor() !== null);
 
   constructor() {
-    void this.reload();
+    afterNextRender(() => {
+      void this.reload();
+    });
   }
 
   async reload(): Promise<void> {

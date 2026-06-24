@@ -1,0 +1,36 @@
+<div class="rq">
+  <header class="rq__head">
+    <h1 class="rq__title">Requested items</h1>
+    <span class="rq__count">{{ store.count() }} total</span>
+  </header>
+
+  @if (store.requests().length) {
+    <div class="rq__table">
+      <div class="rq__row rq__row--head">
+        <span class="rq__c rq__c--id">Request</span>
+        <span class="rq__c rq__c--desc">Description</span>
+        <span class="rq__c">Type</span>
+        <span class="rq__c">Segment</span>
+        <span class="rq__c">Similarity</span>
+        <span class="rq__c">Status</span>
+        <span class="rq__c">Submitted</span>
+      </div>
+      @for (r of store.requests(); track r.id) {
+        <div class="rq__row">
+          <span class="rq__c rq__c--id">{{ r.id }}</span>
+          <span class="rq__c rq__c--desc" [title]="r.description">{{ r.description || '—' }}</span>
+          <span class="rq__c">{{ r.type }}</span>
+          <span class="rq__c">{{ r.segment }}</span>
+          <span class="rq__c">{{ r.similarity == null ? '—' : r.similarity + '%' }}</span>
+          <span class="rq__c"><span class="rq__pill" [class]="'rq__pill--' + r.status.toLowerCase()">{{ r.status }}</span></span>
+          <span class="rq__c">{{ r.submittedAt | date: 'dd MMM, HH:mm' }}</span>
+        </div>
+      }
+    </div>
+  } @else {
+    <div class="rq__empty">
+      <p>No requests yet.</p>
+      <a class="rq__btn" routerLink="/inventory/new">+ New item</a>
+    </div>
+  }
+</div>

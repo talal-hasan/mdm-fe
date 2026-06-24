@@ -5,7 +5,8 @@ export type ControlType =
   | 'text'
   | 'typeahead'
   | 'multiselect'
-  | 'composition';
+  | 'composition'
+  | 'hscode';
 
 export interface LovSource {
   key: string;

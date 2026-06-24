@@ -7,7 +7,7 @@ import { CompositionRow, FieldDef, LovOption } from '../wizard.types';
   selector: 'app-composition-field',
   styleUrl: './composition-field.scss',
   template: `
-    <p class="cf__hint">One material fills 100% automatically. Add more to split the ratio.</p>
+    <p class="cf__hint">One entry fills 100% automatically. Add more to split the ratio.</p>
 
     @for (r of rows(); track r.value) {
       <div class="cf__row">
@@ -21,11 +21,18 @@ import { CompositionRow, FieldDef, LovOption } from '../wizard.types';
     }
 
     <div class="cf__add">
-      <input class="cf__search" [value]="search()" (input)="search.set(asInput($event).value)" placeholder="Add raw material…" />
-      @if (search()) {
+      <input
+        class="cf__search"
+        [value]="search()"
+        [placeholder]="'Add ' + field().label.toLowerCase() + '…'"
+        (focus)="focused.set(true)"
+        (blur)="closeSoon()"
+        (input)="search.set(asInput($event).value)"
+      />
+      @if (focused()) {
         <div class="cf__menu">
           @for (o of available(); track o.value) {
-            <button type="button" class="cf__option" (click)="add(o)">{{ o.label }}</button>
+            <button type="button" class="cf__option" (mousedown)="add(o)">{{ o.label }}</button>
           } @empty {
             <div class="cf__empty">No matches</div>
           }
@@ -51,6 +58,7 @@ export class CompositionField {
 
   protected readonly Math = Math;
   protected search = signal('');
+  protected focused = signal(false);
 
   private options = this.lov.options(
     computed(() => this.field().lov?.key),
@@ -69,6 +77,10 @@ export class CompositionField {
   });
 
   protected asInput = (e: Event) => e.target as HTMLInputElement;
+
+  protected closeSoon(): void {
+    setTimeout(() => this.focused.set(false), 150);
+  }
 
   protected add(o: LovOption): void {
     this.commit([...this.rows(), { value: o.value, label: o.label, ratio: 0 }]);

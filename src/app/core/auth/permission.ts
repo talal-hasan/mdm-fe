@@ -18,14 +18,16 @@ export class Permission {
   readonly username = signal<string>(environment.authEnabled ? '' : 'dev');
 
   constructor() {
-    if (!environment.authEnabled || !this.keycloak) return;
-    effect(() => {
-      this.event?.();
-      const t = this.keycloak!.tokenParsed as ParsedToken | undefined;
-      this.roles.set(this.readRoles(t));
-      this.username.set(t?.preferred_username ?? '');
-    });
-  }
+  if (!environment.authEnabled || !this.keycloak) return;
+  console.log('Permission: keycloak ready, token:', this.keycloak.tokenParsed);
+  effect(() => {
+    const evt = this.event?.();
+    console.log('Permission: keycloak event fired', evt);
+    const t = this.keycloak!.tokenParsed as ParsedToken | undefined;
+    this.roles.set(this.readRoles(t));
+    this.username.set(t?.preferred_username ?? '');
+  });
+}
 
   can(p: string): boolean {
     if (!environment.authEnabled) return true;

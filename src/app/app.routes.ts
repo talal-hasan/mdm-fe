@@ -7,6 +7,8 @@ export const routes: Routes = [
     loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'inventory' },
+
+      // { path: '', pathMatch: 'full', loadComponent: () => import('./features/system/placeholder').then(m => m.Placeholder) },
       {
         path: 'inventory',
         canActivate: [authGuard],
@@ -22,14 +24,14 @@ export const routes: Routes = [
       {
         path: 'requested',
         canActivate: [authGuard],
-        data: { roles: ['request.view.own', 'request.view.all'], title: 'Requested items' },
-        loadComponent: () => import('./features/system/placeholder').then((m) => m.Placeholder),
+        data: { roles: ['request.view.own', 'request.view.all'] },
+        loadComponent: () => import('./features/requested-items/requested-items').then((m) => m.RequestedItems),
       },
       {
         path: 'master-data',
         canActivate: [authGuard],
-        data: { roles: ['masterdata.manage'], title: 'Master data' },
-        loadComponent: () => import('./features/system/placeholder').then((m) => m.Placeholder),
+        data: { roles: ['masterdata.manage'] },
+        loadComponent: () => import('./features/master-data/master-data').then((m) => m.MasterData),
       },
       {
         path: 'approvals',

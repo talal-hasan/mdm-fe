@@ -1,0 +1,92 @@
+<div class="md">
+  <aside class="md__rail">
+    <div class="md__railhead">Master data</div>
+    @for (e of entities; track e.key) {
+      <button type="button" class="md__railitem" [class.is-active]="e.key === activeKey()" (click)="setActive(e.key)">
+        <span class="md__raillabel">{{ e.label }}</span>
+        <span class="md__railbadge">{{ store.count(e.key) }}</span>
+      </button>
+    }
+  </aside>
+
+  <section class="md__panel">
+    <header class="md__head">
+      <div class="md__titlewrap">
+        <h1 class="md__title">{{ active().label }}</h1>
+        <span class="md__sub">{{ store.count(activeKey()) }} values</span>
+      </div>
+      <div class="md__actions">
+        <input class="md__filter" [value]="filter()" placeholder="Filter…" (input)="filter.set(asInput($event).value)" />
+        @if (!showAdd()) {
+          <button type="button" class="md__btn md__btn--primary" (click)="openAdd()">+ Add {{ active().label.toLowerCase() }}</button>
+        }
+      </div>
+    </header>
+
+    @if (showAdd()) {
+      <div class="md__addcard">
+        <div class="md__addgrid">
+          @for (f of active().fields; track f.key) {
+            <div class="md__addfield">
+              <label class="md__lbl">{{ f.label }}</label>
+              @switch (f.type) {
+                @case ('text') {
+                  <input class="md__input" [value]="(draft()[f.key] ?? '') + ''" [placeholder]="f.placeholder ?? ''" (input)="setField(f.key, asInput($event).value)" />
+                }
+                @case ('ref') {
+                  <select class="md__input" (change)="setField(f.key, asSelect($event).value)">
+                    <option value="" disabled [selected]="!draft()[f.key]">Select {{ f.label.toLowerCase() }}…</option>
+                    @for (o of refOptions(f); track o.id) {
+                      <option [value]="o.id" [selected]="o.id === draft()[f.key]">{{ refOptionLabel(f, o) }}</option>
+                    }
+                  </select>
+                }
+                @case ('tags') {
+                  <div class="md__tags">
+                    @for (opt of f.options ?? []; track opt) {
+                      <button type="button" class="md__tag" [class.is-on]="hasTag(f.key, opt)" (click)="toggleTag(f.key, opt)">{{ opt }}</button>
+                    }
+                  </div>
+                }
+              }
+            </div>
+          }
+        </div>
+
+        @if (error()) { <p class="md__error">{{ error() }}</p> }
+
+        <div class="md__addfoot">
+          <button type="button" class="md__btn" (click)="cancelAdd()">Done</button>
+          <button type="button" class="md__btn md__btn--primary" [disabled]="!valid()" (click)="submit()">Save</button>
+        </div>
+      </div>
+    }
+
+    <div class="md__table">
+      <div class="md__row md__row--head">
+        @for (c of active().columns; track c.key) {
+          <span class="md__c">{{ c.label }}</span>
+        }
+      </div>
+      @for (r of rows(); track r.id) {
+        <div class="md__row" [class.is-new]="r.id === flashId()">
+          @for (c of active().columns; track c.key) {
+            <span class="md__c">
+              @switch (c.kind) {
+                @case ('ref') { <span class="md__pill">{{ store.refLabel(c.ref!, r[c.key]) }}</span> }
+                @case ('tags') {
+                  <span class="md__chips">
+                    @for (t of tagsOf(r, c.key); track t) { <span class="md__chip">{{ t }}</span> }
+                  </span>
+                }
+                @default { {{ cell(r, c.key, c.kind, c.ref) }} }
+              }
+            </span>
+          }
+        </div>
+      } @empty {
+        <div class="md__empty">No {{ active().label.toLowerCase() }} values{{ filter() ? ' match your filter' : ' yet' }}.</div>
+      }
+    </div>
+  </section>
+</div>

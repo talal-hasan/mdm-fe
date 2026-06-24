@@ -7,10 +7,12 @@ function describe(v: FormSnapshot): string {
   if (v['process']) parts.push(String(v['process']));
   if (v['finish']) parts.push(String(v['finish']));
   if (v['color']) parts.push(String(v['color']));
+  for (const r of (v['content'] as CompositionRow[]) ?? []) {
+    parts.push(`${r.ratio}% ${r.label}`);
+  }
   for (const r of (v['rawMaterials'] as CompositionRow[]) ?? []) {
     parts.push(`${r.ratio}% ${r.label}`);
   }
-  if (v['content']) parts.push(String(v['content']));
   return parts.join(' ').toUpperCase();
 }
 
@@ -18,19 +20,27 @@ function describe(v: FormSnapshot): string {
 // To add a field: push a FieldDef with the right `step`. No component changes needed.
 export const ECRU_CONFIG: YarnTypeConfig = {
   id: 'ECRU',
-  label: 'ECRU',
+  label: 'Yarn',
   steps: [
     { id: 'classification', title: 'Classification' },
+     { id: 'content', title: 'Content' },
+     { id: 'hscode', title: 'HS Code' },
     { id: 'attributes', title: 'Attributes' },
   ],
   describe,
   fields: [
-    { key: 'group', label: 'Group', control: 'select', step: 'classification', required: true, lov: { key: 'group', strategy: 'static' } },
+    { key: 'group', label: 'Group', control: 'radio', step: 'classification', required: true, lov: { key: 'group', strategy: 'static' } },
     { key: 'finish', label: 'Finish', control: 'radio', step: 'classification', required: true, lov: { key: 'finish', strategy: 'static' } },
+    { key: 'source', label: 'Source', control: 'radio', step: 'classification', required: true, lov: { key: 'source', strategy: 'static' } },
+
+    { key: 'content', label: 'Content', control: 'composition', step: 'content', required: true, allowCreate: true, lov: { key: 'content', strategy: 'searchable' } },
+
+    { key: 'hsCode', label: 'HS Code', control: 'hscode', step: 'hscode' },
 
     { key: 'count', label: 'Count', control: 'select', step: 'attributes', width: 'half', required: true, lov: { key: 'count', strategy: 'static' } },
     { key: 'countType', label: 'Count type', control: 'select', step: 'attributes', width: 'half', required: true, lov: { key: 'countType', strategy: 'static' } },
     { key: 'process', label: 'Process', control: 'select', step: 'attributes', width: 'half', required: true, lov: { key: 'process', strategy: 'static' } },
+    
     {
       key: 'color',
       label: 'Color',
@@ -41,9 +51,6 @@ export const ECRU_CONFIG: YarnTypeConfig = {
       derive: (v) => (v['finish'] === 'RAWWHITE' ? { value: 'WHITE', lock: true } : null),
     },
     { key: 'shade', label: 'Shade', control: 'typeahead', step: 'attributes', placeholder: 'Search shade…', lov: { key: 'shade', strategy: 'searchable', dependsOn: ['finish'] } },
-    { key: 'content', label: 'Content', control: 'select', step: 'attributes', lov: { key: 'content', strategy: 'static' } },
-    { key: 'rawMaterials', label: 'Raw materials', control: 'composition', step: 'attributes', required: true, allowCreate: true, lov: { key: 'rawMaterial', strategy: 'searchable' } },
-    { key: 'source', label: 'Source', control: 'radio', step: 'attributes', lov: { key: 'source', strategy: 'static' } },
     { key: 'uom', label: 'UOM', control: 'select', step: 'attributes', width: 'half', lov: { key: 'uom', strategy: 'static' } },
     { key: 'shadeTag', label: 'Shade tag', control: 'select', step: 'attributes', width: 'half', lov: { key: 'shadeTag', strategy: 'static' } },
     { key: 'specialTreatment', label: 'Special treatment', control: 'select', step: 'attributes', width: 'half', lov: { key: 'specialTreatment', strategy: 'static' } },
@@ -63,7 +70,7 @@ export interface TypeOption {
 }
 
 export const TYPE_REGISTRY: TypeOption[] = [
-  { id: 'ECRU', label: 'ECRU', hint: 'Rawwhite, marl, melange, dyed' },
+  { id: 'ECRU', label: 'Yarn', hint: 'Rawwhite, marl, melange, dyed' },
   { id: 'DYED', label: 'Dyed', hint: 'Dyed yarn' },
   { id: 'TWISTING', label: 'Twisting', hint: 'Doubling / twisting / intermingling' },
   { id: 'COVERING', label: 'Covering', hint: 'Covered yarn' },

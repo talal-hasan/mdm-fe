@@ -13,6 +13,11 @@
   --mdm-warning:#d97706; --mdm-warning-tint:#fcf1e2;
   --mdm-radius:12px; --mdm-radius-sm:8px;
   --mdm-accent-hover:#1d4ed8; --mdm-accent-tint:#eff4ff; --mdm-danger:#dc2626; --mdm-danger-tint:#fcebeb;
+
+  --mdm-accent-2:#6366f1;
+  --mdm-accent-grad:linear-gradient(135deg, var(--mdm-accent), var(--mdm-accent-2));
+  --mdm-shadow-sm:0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.10);
+  --mdm-shadow-md:0 8px 24px rgba(16,24,40,.10);
 }
 
 html {
@@ -26,7 +31,7 @@ html {
     density: 0,
   ));
 }
-
+*, *::before, *::after { box-sizing: border-box; }
 body {
   // Default the application to a light color theme. This can be changed to
   // `dark` to enable the dark color theme, or to `light dark` to defer to the
