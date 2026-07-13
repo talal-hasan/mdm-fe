@@ -1,0 +1,39 @@
+<div class="lg">
+  <div class="lg__card">
+    <div class="lg__logo">M</div>
+    <h1 class="lg__title">MDM</h1>
+    <p class="lg__sub">Sign in to continue</p>
+
+    @if (error()) {
+      <div class="lg__error">{{ error() }}</div>
+    }
+
+    <div>
+      <label class="lg__label">Username</label>
+      <input
+        class="lg__input"
+        type="text"
+        autocomplete="username"
+        [value]="username()"
+        (input)="username.set($any($event.target).value)"
+        (keydown.enter)="submit()"
+        [disabled]="submitting()"
+      />
+
+      <label class="lg__label">Password</label>
+      <input
+        class="lg__input"
+        type="password"
+        autocomplete="current-password"
+        [value]="password()"
+        (input)="password.set($any($event.target).value)"
+        (keydown.enter)="submit()"
+        [disabled]="submitting()"
+      />
+
+      <button type="button" class="lg__btn" [disabled]="submitting() || !username().trim() || !password()" (click)="submit()">
+        {{ submitting() ? 'Signing in…' : 'Sign in' }}
+      </button>
+    </div>
+  </div>
+</div>

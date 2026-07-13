@@ -3,12 +3,15 @@ import { authGuard } from './core/auth/auth-guard';
 
 export const routes: Routes = [
   {
+    path: 'login',
+    loadComponent: () => import('./features/login/login').then((m) => m.Login),
+  },
+  {
     path: '',
     loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'inventory' },
 
-      // { path: '', pathMatch: 'full', loadComponent: () => import('./features/system/placeholder').then(m => m.Placeholder) },
       {
         path: 'inventory',
         canActivate: [authGuard],

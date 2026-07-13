@@ -1,38 +1,23 @@
 import { inject } from '@angular/core';
-import {
-  ActivatedRouteSnapshot,
-  CanActivateFn,
-  Router,
-  RouterStateSnapshot,
-  UrlTree,
-} from '@angular/router';
-import { AuthGuardData, createAuthGuard } from 'keycloak-angular';
+import { CanActivateFn, Router } from '@angular/router';
+import { AuthService } from './auth';
 import { Permission } from './permission';
 import { environment } from '../../../environments/environment';
 
-const check = async (
-  route: ActivatedRouteSnapshot,
-  _state: RouterStateSnapshot,
-  auth: AuthGuardData,
-): Promise<boolean | UrlTree> => {
+export const authGuard: CanActivateFn = (route, state) => {
+  if (!environment.authEnabled) return true;
+
+  const auth = inject(AuthService);
   const router = inject(Router);
   const perms = inject(Permission);
 
-  if (!auth.authenticated) {
-    return router.parseUrl('/');
+  if (!auth.isAuthenticated()) {
+    return router.createUrlTree(['/login'], { queryParams: { redirect: state.url } });
   }
 
   const required: string[] = route.data['roles'] ?? [];
-  // if (required.length && !required.every((r) => perms.can(r))) {
-  //   return router.parseUrl('/forbidden');
-  // }
   if (required.length && !perms.canAny(required)) {
     return router.parseUrl('/forbidden');
   }
   return true;
 };
-
-const kcGuard = createAuthGuard<CanActivateFn>(check);
-
-export const authGuard: CanActivateFn = (route, state) =>
-  environment.authEnabled ? kcGuard(route, state) : true;
