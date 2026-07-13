@@ -2,21 +2,22 @@ import { Injectable, computed, inject, signal, afterNextRender } from '@angular/
 import { Inventory } from './inventory';
 import { Item, ItemFilters, ItemListQuery } from './inventory.types';
 
+const DRAFT_STAGE = 'DRAFT';
+
 @Injectable()
 export class InventoryListStore {
   private readonly api = inject(Inventory);
 
   readonly query = signal<ItemListQuery>({
     filters: {},
-    sort: { field: 'modified', dir: 'desc' },
+    sort: { field: 'updatedAt', dir: 'desc' },
+    pageNumber: 0,
     pageSize: 50,
   });
   readonly items = signal<Item[]>([]);
   readonly total = signal(0);
   readonly loading = signal(false);
-
-  private readonly nextCursor = signal<string | null>(null);
-  readonly hasMore = computed(() => this.nextCursor() !== null);
+  readonly hasMore = signal(false);
 
   constructor() {
     afterNextRender(() => {
@@ -26,19 +27,24 @@ export class InventoryListStore {
 
   async reload(): Promise<void> {
     this.loading.set(true);
-    const res = await this.api.list({ ...this.query(), cursor: undefined });
+    const q = { ...this.query(), pageNumber: 0 };
+    this.query.set(q);
+    const res = await this.api.list(q, { excludeStage: DRAFT_STAGE });
     this.items.set(res.items);
-    this.total.set(res.total);
-    this.nextCursor.set(res.nextCursor);
+    this.total.set(res.totalElements);
+    this.hasMore.set(!res.last);
     this.loading.set(false);
   }
 
   async loadMore(): Promise<void> {
     if (this.loading() || !this.hasMore()) return;
     this.loading.set(true);
-    const res = await this.api.list({ ...this.query(), cursor: this.nextCursor()! });
+    const nextPage = this.query().pageNumber + 1;
+    const q = { ...this.query(), pageNumber: nextPage };
+    this.query.set(q);
+    const res = await this.api.list(q, { excludeStage: DRAFT_STAGE });
     this.items.update((c) => [...c, ...res.items]);
-    this.nextCursor.set(res.nextCursor);
+    this.hasMore.set(!res.last);
     this.loading.set(false);
   }
 

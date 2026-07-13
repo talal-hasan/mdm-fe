@@ -45,92 +45,130 @@
   &__colsmenu {
     position: absolute;
     right: 0;
-    top: 38px;
+    top: 44px;
     z-index: 30;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px 14px;
+    gap: 10px;
+    padding: 14px 16px;
     background: var(--mdm-card);
-    border: 1px solid var(--mdm-border);
-    border-radius: var(--mdm-radius-sm);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+    border: 1px solid var(--mdm-outline-variant);
+    border-radius: var(--mdm-radius);
+    box-shadow: 0 4px 8px rgba(16, 24, 40, 0.08), 0 12px 32px rgba(16, 24, 40, 0.12);
 
     label {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 12px;
+      gap: 10px;
+      font-size: 12.5px;
       white-space: nowrap;
+      cursor: pointer;
+
+      input[type='checkbox'] {
+        accent-color: var(--mdm-accent);
+        width: 16px;
+        height: 16px;
+      }
     }
   }
 
+  /* ── Filters — M3 outlined search fields ──────────────────────── */
   &__filters {
     display: flex;
-    gap: 8px;
+    gap: 10px;
 
     input,
     select {
-      height: 36px;
-      padding: 0 12px;
+      height: 40px;
+      padding: 0 16px;
       font: inherit;
-      font-size: 12px;
+      font-size: 13px;
       color: var(--mdm-text);
-      background: var(--mdm-card);
-      border: 1px solid var(--mdm-border);
-      border-radius: var(--mdm-radius-sm);
+      background: var(--mdm-surface-1);
+      border: 1px solid transparent;
+      border-radius: 999px;
       outline: none;
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+      &::placeholder { color: var(--mdm-text-3); }
+
+      &:hover { background: var(--mdm-surface-2); }
 
       &:focus {
+        background: var(--mdm-card);
         border-color: var(--mdm-accent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-accent) 12%, transparent);
       }
     }
     input {
       flex: 1;
       min-width: 0;
+      max-width: 280px;
     }
     .inv__desc {
       flex: 1.6;
+      max-width: 420px;
     }
     select {
       flex: 1;
     }
   }
 
-  &__head,
-  &__row {
+  /* ── Table card — M3 elevated surface wrapping head + viewport ── */
+  &__head {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0 14px;
-  }
-
-  &__head {
-    height: 40px;
+    padding: 0 16px;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 44px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     color: var(--mdm-text-2);
-    border-bottom: 1px solid var(--mdm-border);
+    background: var(--mdm-surface-1);
+    border: 1px solid var(--mdm-outline-variant);
+    border-bottom: 0;
+    border-radius: var(--mdm-radius) var(--mdm-radius) 0 0;
 
     .cell--code,
     .cell--mod {
       cursor: pointer;
       user-select: none;
+      transition: color 0.12s ease;
+
+      &:hover { color: var(--mdm-accent); }
     }
   }
 
   &__row {
-    height: 52px;
-    border-bottom: 1px solid var(--mdm-border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 48px;
+    border-bottom: 1px solid var(--mdm-outline-variant);
+    transition: background 0.1s ease;
 
     &:hover {
-      background: var(--mdm-page);
+      background: var(--mdm-state-hover);
     }
   }
 
-  &__vp {                                 /* replace the old height:480px block */
+  &__vp {
     flex: 1;
     min-height: 0;
-    border: 0;
-    }
+    background: var(--mdm-card);
+    border: 1px solid var(--mdm-outline-variant);
+    border-top: 0;
+    border-radius: 0 0 var(--mdm-radius) var(--mdm-radius);
+  }
 
   &__foot {
     display: flex;
@@ -146,7 +184,7 @@
   &__footright {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
   }
 
   &__per {
@@ -154,13 +192,17 @@
     color: var(--mdm-text-2);
 
     select {
-      height: 30px;
-      margin-left: 6px;
+      height: 32px;
+      margin-left: 8px;
+      padding: 0 8px;
       font: inherit;
       font-size: 12px;
-      background: var(--mdm-card);
-      border: 1px solid var(--mdm-border);
-      border-radius: 6px;
+      background: var(--mdm-surface-1);
+      border: 1px solid var(--mdm-outline);
+      border-radius: 8px;
+      outline: none;
+
+      &:focus { border-color: var(--mdm-accent); }
     }
   }
 
@@ -177,31 +219,48 @@
 
   &--code {
     width: 170px;
+    flex: 0 0 170px;
+    font-family: 'Roboto Mono', 'Fira Mono', monospace;
+    font-size: 12px;
     color: var(--mdm-accent);
   }
   &--desc {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
     color: var(--mdm-text);
   }
   &--finish {
     width: 90px;
+    flex: 0 0 90px;
+    color: var(--mdm-text-2);
   }
   &--group {
     width: 140px;
+    flex: 0 0 140px;
+    color: var(--mdm-text-2);
   }
   &--mod {
-    width: 120px;
+    width: 150px;
+    flex: 0 0 150px;
+    color: var(--mdm-text-2);
+    font-variant-numeric: tabular-nums;
   }
   &--status {
     width: 120px;
+    flex: 0 0 120px;
   }
 }
 
+/* ── M3 tonal status chips ──────────────────────────────────────── */
 .pill {
-  padding: 2px 10px;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
   font-size: 11px;
-  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border-radius: 8px;
 
   &--ok {
     background: var(--mdm-success-tint);
@@ -212,36 +271,83 @@
     color: var(--mdm-warning);
   }
   &--muted {
-    background: var(--mdm-page);
+    background: var(--mdm-surface-2);
     color: var(--mdm-text-2);
   }
 }
 
+/* ── M3 buttons ─────────────────────────────────────────────────── */
 .btn {
-  height: 36px;
-  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 20px;
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
   color: var(--mdm-text);
-  background: var(--mdm-card);
-  border: 1px solid var(--mdm-border);
-  border-radius: var(--mdm-radius-sm);
+  background: transparent;
+  border: 1px solid var(--mdm-outline);
+  border-radius: 999px;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover { background: var(--mdm-state-hover); }
+  &:active { background: var(--mdm-state-press); }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
 
   &--primary {
     color: #fff;
-    background: var(--mdm-accent);
-    border-color: var(--mdm-accent);
+    background: var(--mdm-accent-grad);
+    border-color: transparent;
+    box-shadow: 0 1px 3px rgba(37, 99, 235, 0.3);
+
+    &:hover {
+      background: var(--mdm-accent-grad);
+      filter: brightness(1.07);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+    }
+    &:active { filter: brightness(0.97); }
   }
 }
 
 .iconbtn {
-  width: 36px;
-  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
   font-size: 16px;
   color: var(--mdm-text-2);
-  background: var(--mdm-card);
-  border: 1px solid var(--mdm-border);
-  border-radius: var(--mdm-radius-sm);
+  background: transparent;
+  border: 1px solid var(--mdm-outline);
+  border-radius: 999px;
   cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover { background: var(--mdm-state-hover); }
+  &:active { background: var(--mdm-state-press); }
+}
+
+.inv__link {
+  cursor: pointer;
+  color: var(--mdm-accent);
+  font-weight: 600;
+
+  &:hover { text-decoration: underline; }
+}
+
+/* ── Responsive ─────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  :host { padding: 16px; }
+
+  .cell--finish,
+  .cell--group { display: none; }
+  .inv__filters input { max-width: none; }
+}
+
+@media (max-width: 720px) {
+  .cell--mod { display: none; }
+  .cell--code { width: 130px; flex: 0 0 130px; }
+  .inv__top { flex-wrap: wrap; }
 }

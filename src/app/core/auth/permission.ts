@@ -5,6 +5,7 @@ import { environment } from '../../../environments/environment';
 
 interface ParsedToken {
   preferred_username?: string;
+  name?: string;
   realm_access?: { roles?: string[] };
   resource_access?: Record<string, { roles?: string[] }>;
 }
@@ -16,18 +17,21 @@ export class Permission {
 
   readonly roles = signal<string[]>(environment.authEnabled ? [] : DEV_ROLES);
   readonly username = signal<string>(environment.authEnabled ? '' : 'dev');
+  // NOTE: no true employeeCode claim exists in the token — username
+  // (preferred_username) is the closest available identifier and is used
+  // as a stand-in wherever an employeeCode is required by an API.
+  readonly fullName = signal<string>(environment.authEnabled ? '' : 'Dev User');
 
   constructor() {
-  if (!environment.authEnabled || !this.keycloak) return;
-  console.log('Permission: keycloak ready, token:', this.keycloak.tokenParsed);
-  effect(() => {
-    const evt = this.event?.();
-    console.log('Permission: keycloak event fired', evt);
-    const t = this.keycloak!.tokenParsed as ParsedToken | undefined;
-    this.roles.set(this.readRoles(t));
-    this.username.set(t?.preferred_username ?? '');
-  });
-}
+    if (!environment.authEnabled || !this.keycloak) return;
+    effect(() => {
+      this.event?.();
+      const t = this.keycloak!.tokenParsed as ParsedToken | undefined;
+      this.roles.set(this.readRoles(t));
+      this.username.set(t?.preferred_username ?? '');
+      this.fullName.set(t?.name ?? t?.preferred_username ?? '');
+    });
+  }
 
   can(p: string): boolean {
     if (!environment.authEnabled) return true;
@@ -47,4 +51,16 @@ export class Permission {
   }
 }
 
-const DEV_ROLES = ['item.view', 'item.create.ECRU', 'masterdata.manage', 'request.view.all', 'item.approve.L1'];
+// Added masterdata.create/submit/approve for the staging-LOV workflow —
+// segregated from masterdata.manage (page access) so create/submit/approve
+// can be assigned to different people if needed.
+const DEV_ROLES = [
+  'item.view',
+  'item.create.ECRU',
+  'masterdata.manage',
+  'masterdata.create',
+  'masterdata.submit',
+  'masterdata.approve',
+  'request.view.all',
+  'item.approve.L1',
+];

@@ -1,4 +1,10 @@
+import { DYED_CONFIG } from './Dyed.config';
+import { TWISTING_CONFIG } from './Twisting.config';
+import { COVERING_CONFIG } from './Covering.config';
 import { CompositionRow, FormSnapshot, YarnTypeConfig } from './wizard.types';
+
+// WHITE color OID — used by derive to lock colorCode when finish=RAWWHITE
+const WHITE_COLOR_CODE = '11';
 
 function describe(v: FormSnapshot): string {
   const parts: string[] = [];
@@ -16,15 +22,13 @@ function describe(v: FormSnapshot): string {
   return parts.join(' ').toUpperCase();
 }
 
-// To add a step: add an entry to `steps` and tag fields with that step id.
-// To add a field: push a FieldDef with the right `step`. No component changes needed.
 export const ECRU_CONFIG: YarnTypeConfig = {
-  id: 'ECRU',
+  id: 'RAW_WHITE',
   label: 'Yarn',
   steps: [
     { id: 'classification', title: 'Classification' },
-     { id: 'content', title: 'Content' },
-     { id: 'hscode', title: 'HS Code' },
+    { id: 'content', title: 'Content' },
+    { id: 'hscode', title: 'HS Code' },
     { id: 'attributes', title: 'Attributes' },
   ],
   describe,
@@ -39,8 +43,8 @@ export const ECRU_CONFIG: YarnTypeConfig = {
 
     { key: 'count', label: 'Count', control: 'select', step: 'attributes', width: 'half', required: true, lov: { key: 'count', strategy: 'static' } },
     { key: 'countType', label: 'Count type', control: 'select', step: 'attributes', width: 'half', required: true, lov: { key: 'countType', strategy: 'static' } },
-    { key: 'process', label: 'Process', control: 'select', step: 'attributes', width: 'half', required: true, lov: { key: 'process', strategy: 'static' } },
-    
+    { key: 'process', label: 'Process', control: 'select', step: 'attributes', width: 'half', required: true, lov: { key: 'process', strategy: 'static', dependsOn: ['groupCode'] } },
+
     {
       key: 'color',
       label: 'Color',
@@ -48,9 +52,31 @@ export const ECRU_CONFIG: YarnTypeConfig = {
       step: 'attributes',
       width: 'half',
       lov: { key: 'color', strategy: 'static' },
-      derive: (v) => (v['finish'] === 'RAWWHITE' ? { value: 'WHITE', lock: true } : null),
+      // When RW (Rawwhite): lock color label to WHITE
+      derive: (v) => (v['finish'] === 'RW' ? { value: 'WHITE', lock: true } : null),
     },
-    { key: 'shade', label: 'Shade', control: 'typeahead', step: 'attributes', placeholder: 'Search shade…', lov: { key: 'shade', strategy: 'searchable', dependsOn: ['finish'] } },
+    {
+      // Hidden field — stores color OID for shade API param; never rendered
+      key: 'colorCode',
+      label: 'Color code',
+      control: 'text',
+      step: 'attributes',
+      visibleWhen: () => false,
+      // When RW (Rawwhite): lock colorCode to WHITE's OID
+      derive: (v) => (v['finish'] === 'RW' ? { value: WHITE_COLOR_CODE, lock: true } : null),
+    },
+
+    {
+      key: 'shade',
+      label: 'Shade',
+      control: 'typeahead',
+      step: 'attributes',
+      placeholder: 'Type 2+ chars to search shade…',
+      // depends on colorCode so shade clears when color changes
+      // colorCode is passed as oidColor in lovParams
+      lov: { key: 'shade', strategy: 'searchable', dependsOn: ['colorCode'] },
+    },
+
     { key: 'uom', label: 'UOM', control: 'select', step: 'attributes', width: 'half', lov: { key: 'uom', strategy: 'static' } },
     { key: 'shadeTag', label: 'Shade tag', control: 'select', step: 'attributes', width: 'half', lov: { key: 'shadeTag', strategy: 'static' } },
     { key: 'specialTreatment', label: 'Special treatment', control: 'select', step: 'attributes', width: 'half', lov: { key: 'specialTreatment', strategy: 'static' } },
@@ -63,33 +89,29 @@ export const ECRU_CONFIG: YarnTypeConfig = {
   ],
 };
 
-export interface TypeOption {
-  id: string;
-  label: string;
-  hint: string;
-}
-
-export const TYPE_REGISTRY: TypeOption[] = [
-  { id: 'ECRU', label: 'Yarn', hint: 'Rawwhite, marl, melange, dyed' },
-  { id: 'DYED', label: 'Dyed', hint: 'Dyed yarn' },
-  { id: 'TWISTING', label: 'Twisting', hint: 'Doubling / twisting / intermingling' },
-  { id: 'COVERING', label: 'Covering', hint: 'Covered yarn' },
-];
-
 export interface SegmentOption {
   id: string;
   label: string;
   hint: string;
-  organization: string;
+  // Drives the /organizations/by-erp-source lookup — Apparel uses the
+  // Datatex system, Hosiery uses Oracle. Actual organization list is fetched
+  // live and user-selected on the Organizations step, not hardcoded here.
+  erpSource: string;
 }
 
 export const SEGMENTS: SegmentOption[] = [
-  { id: 'APPAREL', label: 'Apparel', hint: 'Active wear', organization: 'Interloop Active Wear Inventory Org' },
-  { id: 'HOSIERY', label: 'Hosiery', hint: 'Hosiery', organization: 'Interloop Hosiery Inventory Org' },
+  { id: 'APPAREL', label: 'Apparel', hint: 'Active wear', erpSource: 'datatex-apparel' },
+  { id: 'HOSIERY', label: 'Hosiery', hint: 'Hosiery', erpSource: 'oracle' },
 ];
 
-// Dyed/Twisting/Covering reuse ECRU fields for now; swap in their own configs later.
+// Keys match the real formType codes from /inventory-items/form-type
+const CONFIG_REGISTRY: Record<string, YarnTypeConfig> = {
+  RAW_WHITE: ECRU_CONFIG,
+  DYED_YARN: DYED_CONFIG,
+  TWISTED: TWISTING_CONFIG,
+  COVERED: COVERING_CONFIG,
+};
+
 export function getConfig(typeId: string): YarnTypeConfig {
-  const type = TYPE_REGISTRY.find((t) => t.id === typeId) ?? TYPE_REGISTRY[0];
-  return { ...ECRU_CONFIG, id: type.id, label: type.label };
+  return CONFIG_REGISTRY[typeId] ?? ECRU_CONFIG;
 }

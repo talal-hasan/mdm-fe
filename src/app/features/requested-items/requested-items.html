@@ -1,32 +1,62 @@
 <div class="rq">
   <header class="rq__head">
     <h1 class="rq__title">Requested items</h1>
-    <span class="rq__count">{{ store.count() }} total</span>
+    <span class="rq__count">{{ store.total() }} total</span>
   </header>
 
-  @if (store.requests().length) {
+  <!-- Explains the auto-approve threshold so reviewers know why an item
+       landed here at all, and what happens on approve/reject. -->
+  <div class="rq__explainer">
+    <span class="rq__explainerIcon">ⓘ</span>
+    <span>
+      Items with a top similarity match under <strong>{{ threshold }}%</strong> are auto-approved and synced to ERP
+      immediately. Items at <strong>{{ threshold }}%</strong> or above land here for manual review — check the
+      similarity report, then approve or reject.
+    </span>
+  </div>
+
+  @if (notice()) {
+    <div class="rq__banner rq__banner--success">{{ notice() }}</div>
+  }
+
+  <div class="rq__filters">
+    <input placeholder="Item code" (input)="onText('itemCode', $any($event.target).value)" />
+    <input class="rq__descInput" placeholder="Search description…" (input)="onText('description', $any($event.target).value)" />
+  </div>
+
+  @if (store.items().length) {
     <div class="rq__table">
       <div class="rq__row rq__row--head">
-        <span class="rq__c rq__c--id">Request</span>
+        <span class="rq__c rq__c--id">Item code</span>
         <span class="rq__c rq__c--desc">Description</span>
-        <span class="rq__c">Type</span>
-        <span class="rq__c">Segment</span>
-        <span class="rq__c">Similarity</span>
-        <span class="rq__c">Status</span>
-        <span class="rq__c">Submitted</span>
+        <span class="rq__c">Stage</span>
+        <span class="rq__c">Modified</span>
+        <span class="rq__c rq__c--actions">Actions</span>
       </div>
-      @for (r of store.requests(); track r.id) {
+      @for (it of store.items(); track it.oid) {
         <div class="rq__row">
-          <span class="rq__c rq__c--id">{{ r.id }}</span>
-          <span class="rq__c rq__c--desc" [title]="r.description">{{ r.description || '—' }}</span>
-          <span class="rq__c">{{ r.type }}</span>
-          <span class="rq__c">{{ r.segment }}</span>
-          <span class="rq__c">{{ r.similarity == null ? '—' : r.similarity + '%' }}</span>
-          <span class="rq__c"><span class="rq__pill" [class]="'rq__pill--' + r.status.toLowerCase()">{{ r.status }}</span></span>
-          <span class="rq__c">{{ r.submittedAt | date: 'dd MMM, HH:mm' }}</span>
+          <span class="rq__c rq__c--id rq__link" (click)="openDetail(it.oid)">{{ it.itemCode || 'On approval' }}</span>
+          <span class="rq__c rq__c--desc" [title]="it.description">{{ it.description || '—' }}</span>
+          <span class="rq__c"><span class="rq__stage">{{ it.itemStage }}</span></span>
+          <span class="rq__c">{{ it.modified ?? '—' }}</span>
+          <span class="rq__c rq__c--actions">
+            <button type="button" class="rq__action rq__action--ghost" (click)="openSimilarity(it)">Similarity</button>
+            @if (canSubmitRow(it)) {
+              <button type="button" class="rq__action" (click)="openWorkflow(it, 'submit')">Submit</button>
+            }
+            @if (canReviewRow(it)) {
+              <button type="button" class="rq__action rq__action--ok" (click)="openWorkflow(it, 'approve')">Approve</button>
+              <button type="button" class="rq__action rq__action--bad" (click)="openWorkflow(it, 'reject')">Reject</button>
+            }
+          </span>
         </div>
       }
     </div>
+    @if (store.hasMore()) {
+      <button class="rq__more" type="button" [disabled]="store.loading()" (click)="store.loadMore()">
+        {{ store.loading() ? 'Loading…' : 'Load more' }}
+      </button>
+    }
   } @else {
     <div class="rq__empty">
       <p>No requests yet.</p>
@@ -34,3 +64,104 @@
     </div>
   }
 </div>
+
+@if (selectedOid()) {
+  <app-item-detail-panel [oid]="selectedOid()!" (close)="selectedOid.set(null)" />
+}
+
+<!-- ── Similarity report ─────────────────────────────────────────── -->
+@if (similarityTarget(); as t) {
+  <div class="rq__backdrop" (click)="closeSimilarity()">
+    <aside class="rq__simpanel" (click)="$event.stopPropagation()">
+      <header class="rq__simhead">
+        <div>
+          <h2>Similarity report</h2>
+          <p class="rq__simsub">{{ t.description || t.itemCode }}</p>
+        </div>
+        <button type="button" class="rq__close" (click)="closeSimilarity()" aria-label="Close">&#10005;</button>
+      </header>
+
+      <div class="rq__simbody">
+        @if (similarityLoading()) {
+          <div class="rq__empty">Checking similarity against existing inventory…</div>
+        } @else if (similarityError()) {
+          <div class="rq__banner rq__banner--error">{{ similarityError() }}</div>
+        } @else if (similarityResult(); as res) {
+          <div class="rq__simsummary" [class.rq__simsummary--high]="(topScore() ?? 0) >= threshold">
+            <span class="rq__simtop">{{ topScore() ?? 0 }}%</span>
+            <span class="rq__simtoplabel">
+              top match
+              @if ((topScore() ?? 0) >= threshold) {
+                — at or above the {{ threshold }}% review threshold
+              } @else {
+                — below threshold, would auto-approve
+              }
+            </span>
+          </div>
+          <p class="rq__simcount">Compared against {{ res.total_db_records }} existing items</p>
+
+          @if (!res.ai_top_similarity_matches.length) {
+            <div class="rq__empty">No similar items found.</div>
+          } @else {
+            <ol class="rq__simlist">
+              @for (m of res.ai_top_similarity_matches; track m.item_code) {
+                <li class="rq__simitem">
+                  <div class="rq__simitemhead">
+                    <span class="rq__simcode">{{ m.item_code }}</span>
+                    <span class="rq__simscore" [class.rq__simscore--high]="m.similarity_score_percent >= threshold">
+                      {{ m.similarity_score_percent }}%
+                    </span>
+                  </div>
+                  <p class="rq__simdesc">{{ m.description }}</p>
+                  <div class="rq__simmeta">
+                    <span>Shade: {{ m.shade || '—' }}</span>
+                    <span>Count: {{ m.count || '—' }}</span>
+                    <span>Content: {{ m.content || '—' }}</span>
+                    <span>Ratio: {{ m.ratio || '—' }}</span>
+                  </div>
+                  @if (m.reasoning) {
+                    <p class="rq__simreason">{{ m.reasoning }}</p>
+                  }
+                </li>
+              }
+            </ol>
+          }
+        }
+      </div>
+    </aside>
+  </div>
+}
+
+<!-- ── Approve / reject confirm dialog ──────────────────────────────── -->
+@if (workflowTarget(); as t) {
+  <div class="rq__backdrop" (click)="closeWorkflow()">
+    <div class="rq__dialog" (click)="$event.stopPropagation()">
+      <h2 class="rq__dialogtitle">{{ t.kind === 'submit' ? 'Submit for review' : t.kind === 'approve' ? 'Approve item' : 'Reject item' }}</h2>
+      <p class="rq__dialogsub">
+        <strong>{{ t.row.description || t.row.itemCode }}</strong>
+        @if (t.kind === 'submit') { will move to the in-review queue. }
+        @if (t.kind === 'approve') { will be approved and synced to ERP. }
+        @if (t.kind === 'reject') { will be rejected and sent back for correction. }
+      </p>
+
+      @if (workflowError()) { <div class="rq__banner rq__banner--error">{{ workflowError() }}</div> }
+
+      <label class="rq__label">Comments @if (t.kind === 'reject') { <span class="rq__req">•</span> }</label>
+      <textarea class="rq__textarea" rows="3" placeholder="Optional notes…" [value]="workflowComments()" (input)="workflowComments.set($any($event.target).value)"></textarea>
+
+      <div class="rq__dialogactions">
+        <button type="button" class="rq__btn2" (click)="closeWorkflow()">Cancel</button>
+        <button
+          type="button"
+          class="rq__btn2"
+          [class.rq__btn2--primary]="t.kind !== 'reject'"
+          [class.rq__btn2--danger]="t.kind === 'reject'"
+          [disabled]="t.kind === 'reject' && !workflowComments().trim()"
+          (click)="confirmWorkflow()"
+        >
+          {{ t.kind === 'submit' ? 'Submit' : t.kind === 'approve' ? 'Approve' : 'Reject' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

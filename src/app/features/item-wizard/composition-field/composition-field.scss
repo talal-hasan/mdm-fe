@@ -14,7 +14,7 @@
   gap: 10px;
   padding: 9px 12px;
   margin-bottom: 8px;
-  border: 1px solid var(--mdm-border);
+  border: 1px solid var(--mdm-outline-variant);
   border-radius: var(--mdm-radius-sm);
 }
 
@@ -42,7 +42,7 @@
     text-align: right;
     color: var(--mdm-text);
     background: var(--mdm-card);
-    border: 1px solid var(--mdm-border);
+    border: 1px solid var(--mdm-outline-variant);
     border-radius: 6px;
     outline: none;
 
@@ -69,13 +69,13 @@
 
 .cf__search {
   width: 100%;
-  height: 38px;
-  padding: 0 12px;
+  height: 40px;
+  padding: 0 14px;
   font: inherit;
   font-size: 13px;
   color: var(--mdm-text);
-  background: var(--mdm-card);
-  border: 1px dashed var(--mdm-border);
+  background: var(--mdm-surface-1);
+  border: 1px dashed var(--mdm-outline);
   border-radius: var(--mdm-radius-sm);
   outline: none;
 
@@ -86,16 +86,25 @@
 }
 
 .cf__menu {
-  position: absolute;
-  z-index: 20;
-  left: 0;
-  right: 0;
-  margin-top: 4px;
+  /* Positioned by CDK overlay at body level — no position needed here */
+  max-height: 220px;
+  overflow-y: auto;
   background: var(--mdm-card);
-  border: 1px solid var(--mdm-border);
+  border: 1px solid var(--mdm-outline-variant);
   border-radius: var(--mdm-radius-sm);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.07);
+  scrollbar-width: thin;
+  scrollbar-color: var(--mdm-outline-variant) transparent;
+}
+
+.cf__limitMsg {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--mdm-text-2);
+  background: var(--mdm-page);
+  border: 1px dashed var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius-sm);
 }
 
 .cf__option {
@@ -145,7 +154,7 @@
 
 .cf__bar {
   height: 6px;
-  background: var(--mdm-border);
+  background: var(--mdm-outline-variant);
   border-radius: 3px;
   overflow: hidden;
 }

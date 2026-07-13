@@ -1,91 +1,102 @@
-export const YARN_GROUPS = ['Elastomeric Yarns', 'Filament Yarn', 'Speciality', 'Spun Yarns', 'Third Party Yarn'];
-
-export type MdRecord = { id: string } & Record<string, unknown>;
-
 export interface MdField {
-  key: string;
+  key: 'name' | 'oidParent' | 'yarnGroupOids';
   label: string;
-  type: 'text' | 'ref' | 'tags';
+  type: 'text' | 'ref' | 'yarnGroups';
   placeholder?: string;
-  ref?: string; // entity key, for type 'ref'
-  options?: string[]; // for type 'tags'
-}
-
-export interface MdColumn {
-  key: string;
-  label: string;
-  kind: 'text' | 'ref' | 'tags';
-  ref?: string;
+  required: boolean;
+  ref?: string; // entity key this references, for type 'ref'
 }
 
 export interface MdEntity {
   key: string;
   label: string;
+  /** Must match a segmentName from GET /staging-lovs/segments exactly. */
+  segmentName: string;
+  /** `type` param for GET /core/lovs — used for view-only entities, and to
+   *  display already-APPROVED entries for creatable ones. */
+  lovType: string;
+  /** `segmentNo` query param for GET /staging-lovs (list) — despite the
+   *  param's name, the API wants the literal type string here (COUNT,
+   *  COUNTTYPE, PROCESS, COLOR, SHADE), not the numeric segment number.
+   *  The numeric segmentNo from /staging-lovs/segments is only used when
+   *  CREATING/UPDATING an entry, never for listing. Undefined for the two
+   *  non-creatable entities, which never hit this endpoint. */
+  stagingListType?: string;
+  /** Content and Ratio are pre-seeded, read-only — no staging workflow. */
+  creatable: boolean;
   fields: MdField[];
-  columns: MdColumn[];
-  display: (r: MdRecord) => string; // how this record reads when referenced elsewhere
-  unique: (r: MdRecord) => string; // uniqueness signature
 }
 
-// Add a new LOV later = one entry here. No new component.
 export const MASTER_DATA: MdEntity[] = [
   {
     key: 'countType',
-    label: 'Count type',
-    fields: [{ key: 'value', label: 'Value', type: 'text', placeholder: 'e.g. NE' }],
-    columns: [{ key: 'value', label: 'Value', kind: 'text' }],
-    display: (r) => String(r['value'] ?? ''),
-    unique: (r) => String(r['value'] ?? ''),
+    label: 'Count Type',
+    segmentName: 'Count Type',
+    lovType: 'CountType', // NOTE: exact casing required by /core/lovs — not 'COUNTTYPE'
+    stagingListType: 'COUNTTYPE', // but /staging-lovs (list) wants plain uppercase
+    creatable: true,
+    fields: [{ key: 'name', label: 'Value', type: 'text', required: true, placeholder: 'e.g. NE' }],
   },
   {
     key: 'count',
     label: 'Count',
+    segmentName: 'Count',
+    lovType: 'COUNT',
+    stagingListType: 'COUNT',
+    creatable: true,
     fields: [
-      { key: 'countTypeId', label: 'Count type', type: 'ref', ref: 'countType' },
-      { key: 'value', label: 'Value', type: 'text', placeholder: 'e.g. 20' },
+      { key: 'oidParent', label: 'Count type', type: 'ref', ref: 'countType', required: true },
+      { key: 'name', label: 'Value', type: 'text', required: true, placeholder: 'e.g. 20' },
     ],
-    columns: [
-      { key: 'value', label: 'Value', kind: 'text' },
-      { key: 'countTypeId', label: 'Count type', kind: 'ref', ref: 'countType' },
-    ],
-    display: (r) => String(r['value'] ?? ''),
-    unique: (r) => `${r['countTypeId']}::${r['value']}`,
   },
   {
     key: 'process',
     label: 'Process',
+    segmentName: 'Process',
+    lovType: 'PROCESS',
+    stagingListType: 'PROCESS',
+    creatable: true,
     fields: [
-      { key: 'name', label: 'Name', type: 'text', placeholder: 'e.g. CDD' },
-      { key: 'groups', label: 'Yarn groups', type: 'tags', options: YARN_GROUPS },
+      { key: 'name', label: 'Name', type: 'text', required: true, placeholder: 'e.g. CDD' },
+      { key: 'yarnGroupOids', label: 'Yarn groups', type: 'yarnGroups', required: false },
     ],
-    columns: [
-      { key: 'name', label: 'Name', kind: 'text' },
-      { key: 'groups', label: 'Yarn groups', kind: 'tags' },
-    ],
-    display: (r) => String(r['name'] ?? ''),
-    unique: (r) => String(r['name'] ?? ''),
   },
   {
     key: 'color',
     label: 'Color',
-    fields: [{ key: 'name', label: 'Name', type: 'text', placeholder: 'e.g. Navy' }],
-    columns: [{ key: 'name', label: 'Name', kind: 'text' }],
-    display: (r) => String(r['name'] ?? ''),
-    unique: (r) => String(r['name'] ?? ''),
+    segmentName: 'Color',
+    lovType: 'COLOR',
+    stagingListType: 'COLOR',
+    creatable: true,
+    fields: [{ key: 'name', label: 'Name', type: 'text', required: true, placeholder: 'e.g. Navy' }],
   },
   {
     key: 'shade',
     label: 'Shade',
+    segmentName: 'Shade',
+    lovType: 'SHADE',
+    stagingListType: 'SHADE',
+    creatable: true,
     fields: [
-      { key: 'colorId', label: 'Color', type: 'ref', ref: 'color' },
-      { key: 'name', label: 'Shade name', type: 'text', placeholder: 'e.g. Navy 4874' },
+      { key: 'oidParent', label: 'Color', type: 'ref', ref: 'color', required: true },
+      { key: 'name', label: 'Shade name', type: 'text', required: true, placeholder: 'e.g. Navy 4874' },
     ],
-    columns: [
-      { key: 'name', label: 'Shade name', kind: 'text' },
-      { key: 'colorId', label: 'Color', kind: 'ref', ref: 'color' },
-    ],
-    display: (r) => String(r['name'] ?? ''),
-    unique: (r) => `${r['colorId']}::${r['name']}`,
+  },
+  {
+    key: 'content',
+    label: 'Content',
+    segmentName: 'Content',
+    lovType: 'CONTENT',
+    creatable: false,
+    fields: [],
+  },
+  {
+    key: 'ratio',
+    label: 'Ratio',
+    segmentName: 'Ratio',
+    lovType: 'RATIO',
+    creatable: false,
+    fields: [],
   },
 ];
 

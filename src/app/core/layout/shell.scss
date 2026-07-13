@@ -6,13 +6,33 @@
   color: var(--mdm-text);
 }
 
+/* ── M3 top app bar ─────────────────────────────────────────────── */
 .bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 60px;
-  padding: 0 20px;
-  background: transparent;
+  height: 64px;
+  padding: 0 24px;
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--mdm-accent) 5%, var(--mdm-surface)) 0%,
+    var(--mdm-surface) 35%,
+    color-mix(in srgb, var(--mdm-accent-2) 5%, var(--mdm-surface)) 100%
+  );
+  border-bottom: 1px solid var(--mdm-outline-variant);
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--mdm-accent) 45%, transparent) 30%, color-mix(in srgb, var(--mdm-accent-2) 45%, transparent) 70%, transparent);
+    opacity: 0.6;
+    pointer-events: none;
+  }
 }
 
 .bar__brand {
@@ -20,29 +40,37 @@
   align-items: center;
   gap: 10px;
   flex: 0 0 auto;
+  padding: 6px 8px 6px 6px;
+  margin-left: -6px;
+  border-radius: var(--mdm-radius-sm);
   text-decoration: none;
+  transition: background 0.15s ease;
+
+  &:hover { background: var(--mdm-state-hover); }
 }
 
 .bar__logo {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   font-size: 14px;
   font-weight: 600;
   color: #fff;
   background: var(--mdm-accent-grad);
-  border-radius: 9px;
-  box-shadow: var(--mdm-shadow-sm);
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
 }
 
 .bar__brandtext {
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--mdm-text);
 }
 
+/* ── Sliding nav — M3 tonal container with segmented pills ──────── */
 .bar__menu {
   flex: 1;
   display: flex;
@@ -52,30 +80,29 @@
 }
 
 .bar__chev {
-  width: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
   height: 36px;
   font-size: 18px;
   color: var(--mdm-text-2);
   background: transparent;
   border: 0;
-  border-radius: 8px;
+  border-radius: 50%;
   cursor: pointer;
   transition: background 0.15s ease;
 
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--mdm-text-3) 18%, transparent);
-  }
-  &:disabled {
-    opacity: 0.3;
-    cursor: default;
-  }
+  &:hover:not(:disabled) { background: var(--mdm-state-hover); }
+  &:active:not(:disabled) { background: var(--mdm-state-press); }
+  &:disabled { opacity: 0.3; cursor: default; }
 }
 
 .bar__window {
-  width: 440px;
+  width: 460px;
   max-width: 52vw;
   overflow: hidden;
-  background: color-mix(in srgb, var(--mdm-text-3) 14%, transparent);
+  background: var(--mdm-surface-2);
   border-radius: 999px;
   padding: 4px;
 }
@@ -92,64 +119,78 @@
   justify-content: center;
 
   a {
-    padding: 7px 16px;
+    position: relative;
+    padding: 8px 18px;
     font-size: 13px;
+    font-weight: 500;
     white-space: nowrap;
     color: var(--mdm-text-2);
     text-decoration: none;
     border-radius: 999px;
-    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 
-    &:hover {
+    &:hover:not(.is-active) {
       color: var(--mdm-text);
+      background: var(--mdm-state-hover);
     }
+
     &.is-active {
       color: var(--mdm-accent);
       background: var(--mdm-card);
-      box-shadow: var(--mdm-shadow-sm);
+      box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+      font-weight: 600;
     }
   }
 }
 
+/* ── Right cluster ──────────────────────────────────────────────── */
 .bar__right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: 0 0 auto;
 }
 
 .bar__icon {
-  width: 34px;
-  height: 34px;
-  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
   color: var(--mdm-text-2);
   background: transparent;
   border: 0;
   border-radius: 50%;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 
-  &:hover {
-    background: color-mix(in srgb, var(--mdm-text-3) 16%, transparent);
-  }
+  &:hover { background: var(--mdm-state-hover); color: var(--mdm-text); }
+  &:active { background: var(--mdm-state-press); }
 }
 
 .bar__user {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 10px 4px 4px;
+  gap: 9px;
+  padding: 4px 14px 4px 4px;
   border-radius: 999px;
-  background: var(--mdm-card);
-  box-shadow: var(--mdm-shadow-sm);
+  background: var(--mdm-surface-1);
+  border: 1px solid var(--mdm-outline-variant);
+  transition: background 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    background: var(--mdm-surface-2);
+    border-color: var(--mdm-outline);
+  }
 }
 
 .bar__avatar {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   font-size: 12px;
   font-weight: 600;
   color: #fff;
@@ -160,12 +201,13 @@
 .bar__meta {
   display: flex;
   flex-direction: column;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .bar__name {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mdm-text);
 }
 
 .bar__role {
@@ -179,12 +221,15 @@
   overflow: hidden;
 }
 
+/* ── Responsive ─────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .bar { padding: 0 16px; gap: 10px; }
+  .bar__window { width: 300px; }
+}
+
 @media (max-width: 720px) {
   .bar__brandtext,
-  .bar__meta {
-    display: none;
-  }
-  .bar__window {
-    width: 220px;
-  }
+  .bar__meta { display: none; }
+  .bar__user { padding: 4px; }
+  .bar__window { width: 220px; max-width: 44vw; }
 }

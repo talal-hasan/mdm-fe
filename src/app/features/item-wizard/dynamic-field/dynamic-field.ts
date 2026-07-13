@@ -1,13 +1,16 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal, viewChild, ElementRef } from '@angular/core';
+import { CdkConnectedOverlay, CdkOverlayOrigin } from '@angular/cdk/overlay';
 import { Lov } from '../lov';
 import { WizardStore } from '../wizard-store';
 import { FieldDef, LovOption } from '../wizard.types';
 import { CompositionField } from '../composition-field/composition-field';
 import { HsCodeField } from '../hs-code-field/hs-code-field';
+import { RecipeCodeField } from '../recipe-code-field/recipe-code-field';
+import { YarnSearchField } from '../yarn-search-field/yarn-search-field';
 
 @Component({
   selector: 'app-dynamic-field',
-  imports: [CompositionField, HsCodeField],
+  imports: [CompositionField, HsCodeField, RecipeCodeField, YarnSearchField, CdkConnectedOverlay, CdkOverlayOrigin],
   styleUrl: './dynamic-field.scss',
   template: `
     @let f = field();
@@ -19,7 +22,7 @@ import { HsCodeField } from '../hs-code-field/hs-code-field';
 
     @switch (f.control) {
       @case ('select') {
-        <select class="df__control" [disabled]="locked()" (change)="set(asSelect($event).value)">
+        <select class="df__control" [disabled]="locked()" (change)="setFromSelect($event)">
           <option value="" [selected]="!value()" disabled>{{ f.placeholder ?? 'Select…' }}</option>
           @for (o of options(); track o.value) {
             <option [value]="o.value" [selected]="o.value === value()">{{ o.label }}</option>
@@ -29,7 +32,7 @@ import { HsCodeField } from '../hs-code-field/hs-code-field';
       @case ('radio') {
         <div class="df__pills">
           @for (o of options(); track o.value) {
-            <button type="button" class="df__pill" [class.df__pill--on]="o.value === value()" (click)="set(o.value)">{{ o.label }}</button>
+            <button type="button" class="df__pill" [class.df__pill--on]="o.value === value()" (click)="setFromOption(o)">{{ o.label }}</button>
           }
         </div>
       }
@@ -43,37 +46,46 @@ import { HsCodeField } from '../hs-code-field/hs-code-field';
         <input class="df__control" [value]="(value() ?? '') + ''" [placeholder]="f.placeholder ?? ''" (input)="set(asInput($event).value)" />
       }
       @case ('typeahead') {
-        <div class="df__typeahead">
-          @if (value()) {
-            <div class="df__chosen">
-              <span>{{ value() }}</span>
-              <button type="button" (click)="set(null)" aria-label="Clear">&#10005;</button>
+        @if (value()) {
+          <div class="df__chosen">
+            <span>{{ value() }}</span>
+            <button type="button" (click)="clearValue()" aria-label="Clear">&#10005;</button>
+          </div>
+        } @else {
+          <input
+            #trigger
+            cdkOverlayOrigin
+            #origin="cdkOverlayOrigin"
+            class="df__control"
+            [value]="search()"
+            [placeholder]="f.placeholder ?? 'Search…'"
+            (focus)="focused.set(true)"
+            (blur)="closeSoon()"
+            (input)="search.set(asInput($event).value)"
+          />
+
+          <ng-template
+            cdkConnectedOverlay
+            [cdkConnectedOverlayOrigin]="origin"
+            [cdkConnectedOverlayOpen]="focused()"
+            [cdkConnectedOverlayWidth]="triggerWidth()"
+            [cdkConnectedOverlayPositions]="overlayPositions"
+            [cdkConnectedOverlayViewportMargin]="8"
+          >
+            <div class="df__menu">
+              @for (o of options(); track o.value) {
+                <button type="button" class="df__option" (mousedown)="pick(o)">{{ o.label }}</button>
+              } @empty {
+                <div class="df__empty">{{ search().length ? 'No matches' : 'Type to search…' }}</div>
+              }
             </div>
-          } @else {
-            <input
-              class="df__control"
-              [value]="search()"
-              [placeholder]="f.placeholder ?? 'Search…'"
-              (focus)="focused.set(true)"
-              (blur)="closeSoon()"
-              (input)="search.set(asInput($event).value)"
-            />
-            @if (focused()) {
-              <div class="df__menu">
-                @for (o of options(); track o.value) {
-                  <button type="button" class="df__option" (mousedown)="pick(o)">{{ o.label }}</button>
-                } @empty {
-                  <div class="df__empty">No matches</div>
-                }
-              </div>
-            }
-          }
-        </div>
+          </ng-template>
+        }
       }
       @case ('multiselect') {
         <div class="df__multi">
           @for (o of options(); track o.value) {
-            <button type="button" class="df__chip" [class.df__chip--on]="multi().includes(o.value)" (click)="toggleMulti(o.value)">{{ o.label }}</button>
+            <button type="button" class="df__chip" [class.df__chip--on]="multi().includes(o.value)" (click)="toggleMulti(o)">{{ o.label }}</button>
           }
         </div>
       }
@@ -82,6 +94,12 @@ import { HsCodeField } from '../hs-code-field/hs-code-field';
       }
       @case ('hscode') {
         <app-hs-code-field [field]="f" />
+      }
+      @case ('recipecode') {
+        <app-recipe-code-field [field]="f" />
+      }
+      @case ('yarnSearch') {
+        <app-yarn-search-field [field]="f" />
       }
     }
   `,
@@ -94,6 +112,20 @@ export class DynamicField {
 
   protected search = signal('');
   protected focused = signal(false);
+
+  private trigger = viewChild<ElementRef<HTMLInputElement>>('trigger');
+
+  // Overlay opens below, flips above if no room — CDK handles this automatically
+  protected readonly overlayPositions = [
+    { originX: 'start' as const, originY: 'bottom' as const, overlayX: 'start' as const, overlayY: 'top' as const, offsetY: 4 },
+    { originX: 'start' as const, originY: 'top' as const, overlayX: 'start' as const, overlayY: 'bottom' as const, offsetY: -4 },
+  ];
+
+  protected triggerWidth = computed(() => {
+    // Recomputed lazily; overlay reads it when opening
+    const el = this.trigger()?.nativeElement;
+    return el ? el.getBoundingClientRect().width : 300;
+  });
 
   protected locked = computed(() => this.store.isLocked(this.field().key));
   protected value = computed(() => {
@@ -109,15 +141,28 @@ export class DynamicField {
   );
   protected options = computed<LovOption[]>(() => this.optionsRes.value() ?? []);
 
-  protected asSelect = (e: Event) => e.target as HTMLSelectElement;
   protected asInput = (e: Event) => e.target as HTMLInputElement;
+
+  protected clearValue(): void {
+    this.store.setValue(this.field().key, null);
+  }
 
   protected set(val: unknown): void {
     this.store.setValue(this.field().key, val);
   }
 
+  protected setFromSelect(event: Event): void {
+    const val = (event.target as HTMLSelectElement).value;
+    const option = this.options().find((o) => o.value === val);
+    this.store.setValue(this.field().key, val, option);
+  }
+
+  protected setFromOption(o: LovOption): void {
+    this.store.setValue(this.field().key, o.value, o);
+  }
+
   protected pick(o: LovOption): void {
-    this.set(o.label);
+    this.store.setValue(this.field().key, o.label, o);
     this.search.set('');
     this.focused.set(false);
   }
@@ -126,8 +171,8 @@ export class DynamicField {
     setTimeout(() => this.focused.set(false), 150);
   }
 
-  protected toggleMulti(v: string): void {
+  protected toggleMulti(o: LovOption): void {
     const cur = this.multi();
-    this.set(cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]);
+    this.set(cur.includes(o.value) ? cur.filter((x) => x !== o.value) : [...cur, o.value]);
   }
 }

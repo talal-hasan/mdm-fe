@@ -1,16 +1,26 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { CompositionRow, DeriveResult, FieldDef, FormSnapshot, YarnTypeConfig } from './wizard.types';
+import { ComponentRow, CompositionRow, DeriveResult, FieldDef, FormSnapshot, LovOption, YarnTypeConfig } from './wizard.types';
 
 @Injectable()
 export class WizardStore {
   private readonly config = signal<YarnTypeConfig | null>(null);
   readonly values = signal<FormSnapshot>({});
+  readonly components = signal<ComponentRow[]>([]);
 
   readonly currentConfig = this.config.asReadonly();
 
   setConfig(c: YarnTypeConfig): void {
     this.config.set(c);
     this.values.set({});
+    this.components.set([]);
+  }
+
+  /** Clears everything — config, values, components — for starting a
+   *  brand-new item after a successful submit. */
+  reset(): void {
+    this.config.set(null);
+    this.values.set({});
+    this.components.set([]);
   }
 
   load(values: FormSnapshot): void {
@@ -21,15 +31,31 @@ export class WizardStore {
     return this.values()[key];
   }
 
-  setValue(key: string, val: unknown): void {
+  setValue(key: string, val: unknown, lovOption?: LovOption): void {
     const cfg = this.config();
     this.values.update((v) => {
       const next: FormSnapshot = { ...v, [key]: val };
+
+      // If a LOV option with a code is provided, store the OID in the
+      // companion <key>Code field so dependent LOVs can use it as a param.
+      // This is used by color → colorCode → shade (oidColor).
+      if (lovOption?.code != null) {
+        next[`${key}Code`] = lovOption.code;
+      } else if (val == null || val === '') {
+        // Clear companion code field when value is cleared
+        delete next[`${key}Code`];
+      }
+
+      // Clear fields that depend on this key
       if (cfg) {
         for (const f of cfg.fields) {
-          if (f.lov?.dependsOn?.includes(key)) delete next[f.key];
+          // Match dependsOn entries against both the base key ('group') and
+          // its Code companion ('groupCode') — configs may declare either,
+          // and a field should clear whichever form was set.
+          if (f.lov?.dependsOn?.some((d) => d === key || d === `${key}Code`)) delete next[f.key];
         }
       }
+
       return next;
     });
   }
@@ -69,13 +95,29 @@ export class WizardStore {
 
   lovParams(field: FieldDef): Record<string, string> | undefined {
     if (!field.lov) return undefined;
-    const v = this.values();
+    const eff = this.effective();
     const params: Record<string, string> = {};
-    for (const p of field.lov.dependsOn ?? []) {
-      const val = v[p];
+
+    for (const dep of field.lov.dependsOn ?? []) {
+      const val = eff[dep];
       if (val == null || val === '') return undefined;
-      params[p] = String(val);
+
+      // colorCode is the OID companion for color — pass it as oidColor for shade
+      if (dep === 'colorCode') {
+        params['colorCode'] = String(val);
+      } else {
+        params[dep] = String(val);
+      }
     }
+
+    // process is scoped to the active yarn type (RAW_WHITE/DYED_YARN/
+    // TWISTED/COVERED) — config.id doubles as the formType code since the
+    // rename that aligned internal type ids with the real API codes.
+    if (field.lov.key === 'process') {
+      const formType = this.config()?.id;
+      if (formType) params['formType'] = formType;
+    }
+
     return params;
   }
 
@@ -97,6 +139,10 @@ export class WizardStore {
   });
 
   isStepValid(stepId: string): boolean {
+    const cfg = this.config();
+    const stepDef = cfg?.steps.find((s) => s.id === stepId);
+    if (stepDef?.kind === 'components') return this.isComponentsValid();
+
     const eff = this.effective();
     return this.fieldsForStep(stepId).every((f) => {
       if (f.control === 'hscode') return this.hsValid(eff);
@@ -106,7 +152,6 @@ export class WizardStore {
     });
   }
 
-  // hsCode + hsDescription are a pair: required for import, or whenever a code is set.
   private hsValid(eff: FormSnapshot): boolean {
     const required = eff['source'] === 'IMPORT' || this.isFilled(eff['hsCode']);
     return required ? this.isFilled(eff['hsCode']) && this.isFilled(eff['hsDescription']) : true;
@@ -133,5 +178,54 @@ export class WizardStore {
     if (!rows.length) return true;
     const total = rows.reduce((s, r) => s + (r.ratio || 0), 0);
     return total > 0 && total <= 100;
+  }
+
+  // --- Component table (Dyed / Twisting / Covering) ---
+
+  setComponents(rows: ComponentRow[]): void {
+    this.components.set(rows);
+  }
+
+  addComponent(row: ComponentRow): void {
+    const cfg = this.config();
+    const max = cfg?.componentTable?.maxRows ?? Infinity;
+    this.components.update((rows) => {
+      if (max === 1) return [row]; // Dyed: replace-on-add
+      return [...rows, row];
+    });
+  }
+
+  removeComponent(index: number): void {
+    this.components.update((rows) => rows.filter((_, i) => i !== index));
+  }
+
+  updateComponent(index: number, patch: Partial<ComponentRow>): void {
+    this.components.update((rows) => rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  }
+
+  readonly componentsTotal = computed(() =>
+    this.components().reduce((s, r) => s + (r.ratio || 0), 0),
+  );
+
+  isComponentsValid(): boolean {
+    const cfg = this.config();
+    const table = cfg?.componentTable;
+    if (!table) return true;
+    const rows = this.components();
+    if (!rows.length) return false;
+
+    // Covering: must have an inner yarn (locked row 0) plus at least one outer yarn
+    if (table.innerYarnKey) {
+      const hasInner = rows[0]?.locked === true;
+      const hasOuter = rows.some((r) => !r.locked);
+      if (!hasInner || !hasOuter) return false;
+    }
+
+    if (table.columns.includes('ratio')) {
+      const total = this.componentsTotal();
+      // ratios must sum to exactly 100 for a valid yarn composition
+      if (total !== 100) return false;
+    }
+    return true;
   }
 }

@@ -1,14 +1,14 @@
 import { Component, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { Permission } from '../../core/auth/permission';
 import { InventoryListStore } from './inventory-list.store';
-import { ItemStatus } from './inventory.types';
+import { ItemDetailPanel } from '../item-detail-panel/item-detail-panel';
 import { Router } from '@angular/router';
 
 @Component({
   selector: 'app-inventory-list',
-  imports: [DatePipe, DecimalPipe, ScrollingModule],
+  imports: [DecimalPipe, ScrollingModule, ItemDetailPanel],
   providers: [InventoryListStore],
   templateUrl: './inventory-list.html',
   styleUrl: './inventory-list.scss',
@@ -24,29 +24,26 @@ export class InventoryList {
     'item.create.COVERING',
   ];
   protected readonly optionalColumns = [
-    { key: 'finish', label: 'Finish' },
-    { key: 'group', label: 'Group' },
+    { key: 'itemType', label: 'Type' },
+    { key: 'uom', label: 'UOM' },
     { key: 'modified', label: 'Modified' },
-    { key: 'status', label: 'Status' },
+    { key: 'itemStage', label: 'Stage' },
   ];
   protected readonly pageSizes = [25, 50, 100];
- 
-  protected visible = signal<Set<string>>(new Set(['finish', 'modified', 'status']));
+
+  protected visible = signal<Set<string>>(new Set(['itemType', 'modified', 'itemStage']));
   protected showCols = signal(false);
- 
+  protected selectedOid = signal<number | null>(null);
+
   private timer: ReturnType<typeof setTimeout> | undefined;
- 
+
   protected onText(key: 'itemCode' | 'description', value: string): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.store.patchFilters({ [key]: value || undefined }), 300);
   }
- 
-  protected onSelect(key: 'finish' | 'group', value: string): void {
-    this.store.patchFilters({ [key]: value || undefined });
-  }
- 
+
   protected isVisible = (key: string): boolean => this.visible().has(key);
- 
+
   protected toggleCol(key: string): void {
     this.visible.update((s) => {
       const next = new Set(s);
@@ -54,13 +51,16 @@ export class InventoryList {
       return next;
     });
   }
- 
-  protected statusClass(s: ItemStatus): string {
-    return s === 'Active' ? 'ok' : s === 'PendingL2' ? 'warn' : 'muted';
+
+  protected stageClass(stage: string): string {
+    const s = stage?.toUpperCase();
+    if (s === 'APPROVED') return 'ok';
+    if (s?.startsWith('PENDING')) return 'warn';
+    return 'muted';
   }
- 
-  protected statusLabel(s: ItemStatus): string {
-    return s === 'PendingL2' ? 'Pending L2' : s;
+
+  protected openDetail(oid: number): void {
+    this.selectedOid.set(oid);
   }
 
   protected newItem() { this.router.navigate(['/inventory/new']); }

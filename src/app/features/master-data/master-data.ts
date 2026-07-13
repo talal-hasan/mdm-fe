@@ -1,117 +1,404 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { MASTER_DATA, MdEntity, MdField, MdRecord } from './master-data.config';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Permission } from '../../core/auth/permission';
 import { MasterDataStore } from './master-data-store';
+import { MASTER_DATA, MdEntity } from './master-data.config';
+import { LovHistoryEntry, LovStage, StagingLov, StagingLovItem } from './staging-lov';
+
+type WorkflowKind = 'submit' | 'approve' | 'reject';
+type View = 'confirmed' | 'staging';
+
+const STAGE_OPTIONS: LovStage[] = ['DRAFT', 'INPROCESS', 'APPROVED', 'AUTOAPPROVED', 'REJECT'];
 
 @Component({
   selector: 'app-master-data',
   templateUrl: './master-data.html',
   styleUrl: './master-data.scss',
 })
-export class MasterData {
+export class MasterData implements OnInit {
   protected store = inject(MasterDataStore);
-  protected readonly entities = MASTER_DATA;
+  private stagingApi = inject(StagingLov);
+  protected perms = inject(Permission);
 
-  protected activeKey = signal(MASTER_DATA[0].key);
+  protected readonly stageOptions = STAGE_OPTIONS;
+
+  // Confirmed = all 7 entities (read-only). Staging = the 5 creatable ones
+  // only — Content and Ratio never go through the staging workflow.
+  protected readonly confirmedEntities = MASTER_DATA;
+  protected readonly stagingEntities = MASTER_DATA.filter((e) => e.creatable);
+
+  protected view = signal<View>('confirmed');
+  protected confirmedKey = signal(MASTER_DATA[0].key);
+  protected stagingKey = signal(this.stagingEntities[0].key);
+
+  protected activeKey = computed(() => (this.view() === 'confirmed' ? this.confirmedKey() : this.stagingKey()));
   protected active = computed<MdEntity>(() => MASTER_DATA.find((e) => e.key === this.activeKey())!);
 
   protected filter = signal('');
+  protected readonly pageSizes = [25, 50, 100];
+  protected approvedPageSize = signal(50);
+  protected approvedVisible = signal(50);
+  protected pendingPageSize = signal(50);
+  protected pendingVisible = signal(50);
+
+  // ── Add/Edit drawer ──────────────────────────────────────────────────
   protected showAdd = signal(false);
-  protected error = signal('');
-  protected flashId = signal<string | null>(null);
-
+  protected editingOid = signal<number | null>(null);
   protected draft = signal<Record<string, unknown>>({});
+  protected addError = signal<string | null>(null);
+  protected addSubmitting = signal(false);
 
-  protected rows = computed<MdRecord[]>(() => {
-    const q = this.filter().trim().toLowerCase();
-    const list = this.store.list(this.activeKey());
-    if (!q) return list;
-    const e = this.active();
-    return list.filter((r) =>
-      e.columns.some((c) => this.cell(r, c.key, c.kind, c.ref).toLowerCase().includes(q)),
-    );
-  });
+  // ── Workflow confirm dialog ─────────────────────────────────────────
+  protected workflowTarget = signal<{ row: StagingLovItem; kind: WorkflowKind } | null>(null);
+  protected workflowComments = signal('');
+  protected workflowError = signal<string | null>(null);
+  protected flashOid = signal<number | null>(null);
+  protected notice = signal<string | null>(null);
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  protected valid = computed(() => {
-    const d = this.draft();
-    return this.active().fields.every((f) => {
-      const v = d[f.key];
-      if (f.type === 'tags') return Array.isArray(v) && v.length > 0;
-      return v != null && String(v).trim() !== '';
-    });
-  });
+  // ── History panel ────────────────────────────────────────────────
+  protected historyTarget = signal<StagingLovItem | null>(null);
+  protected historyEntries = signal<LovHistoryEntry[]>([]);
+  protected historyLoading = signal(false);
+  protected historyError = signal<string | null>(null);
 
-  protected setActive(key: string): void {
-    this.activeKey.set(key);
-    this.filter.set('');
-    this.showAdd.set(false);
-    this.error.set('');
-    this.draft.set({});
+  protected async openHistory(row: StagingLovItem): Promise<void> {
+    this.historyTarget.set(row);
+    this.historyEntries.set([]);
+    this.historyError.set(null);
+    this.historyLoading.set(true);
+    try {
+      const entries = await this.stagingApi.history(row.oid);
+      // Newest first
+      this.historyEntries.set([...entries].sort((a, b) => b.performedAt.localeCompare(a.performedAt)));
+    } catch {
+      this.historyError.set('Could not load history for this entry.');
+    } finally {
+      this.historyLoading.set(false);
+    }
   }
 
+  protected closeHistory(): void {
+    this.historyTarget.set(null);
+  }
+
+  // Fields that are internal bookkeeping / never meaningful to show as a
+  // "change" in the timeline — everything else in the snapshot is diffed.
+  private static readonly DIFF_IGNORE = new Set([
+    'oid', 'segmentNo', 'isSync', 'isActive',
+    'requestedByEmployeeCode', 'requestedByEmployeeName',
+    'lastModifiedByEmployeeCode', 'lastModifiedByEmployeeName',
+  ]);
+
+  protected fieldDiff(entry: LovHistoryEntry): { field: string; before: string; after: string }[] {
+    if (!entry.beforeSnapshot || !entry.afterSnapshot) return [];
+    let before: Record<string, unknown>;
+    let after: Record<string, unknown>;
+    try {
+      before = JSON.parse(entry.beforeSnapshot);
+      after = JSON.parse(entry.afterSnapshot);
+    } catch {
+      return [];
+    }
+
+    const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+    const out: { field: string; before: string; after: string }[] = [];
+    for (const key of keys) {
+      if (MasterData.DIFF_IGNORE.has(key)) continue;
+      const b = before[key];
+      const a = after[key];
+      if (JSON.stringify(b) === JSON.stringify(a)) continue;
+      out.push({ field: this.humanizeField(key), before: this.fmtSnapshotValue(b), after: this.fmtSnapshotValue(a) });
+    }
+    return out;
+  }
+
+  private humanizeField(key: string): string {
+    const spaced = key.replace(/([A-Z])/g, ' $1').trim();
+    return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+  }
+
+  private fmtSnapshotValue(v: unknown): string {
+    if (v == null || v === '') return '—';
+    if (Array.isArray(v)) return v.length ? v.join(', ') : '—';
+    return String(v);
+  }
+
+  protected actionLabel(actionType: string): string {
+    switch (actionType) {
+      case 'CREATE': return 'Created';
+      case 'UPDATE': return 'Edited';
+      case 'SUBMIT': return 'Submitted for review';
+      case 'APPROVE': return 'Approved';
+      case 'AUTOAPPROVE': return 'Auto-approved';
+      case 'REJECT': return 'Rejected';
+      default: return actionType;
+    }
+  }
+
+  protected actionDotClass(actionType: string): string {
+    switch (actionType) {
+      case 'APPROVE':
+      case 'AUTOAPPROVE': return 'ok';
+      case 'REJECT': return 'bad';
+      case 'SUBMIT': return 'warn';
+      default: return 'muted'; // CREATE, UPDATE
+    }
+  }
+
+  protected showNotice(msg: string): void {
+    clearTimeout(this.noticeTimer);
+    this.notice.set(msg);
+    this.noticeTimer = setTimeout(() => this.notice.set(null), 3000);
+  }
+
+  protected canCreate = computed(() => this.perms.canAny(['masterdata.manage', 'masterdata.create']));
+  protected canSubmit = computed(() => this.perms.canAny(['masterdata.manage', 'masterdata.submit']));
+  protected canReview = computed(() => this.perms.canAny(['masterdata.manage', 'masterdata.approve']));
+
+  ngOnInit(): void {
+    void this.store.loadAll();
+  }
+
+  protected approvedRowsAll = computed(() => {
+    const q = this.filter().trim().toLowerCase();
+    const list = this.store.approvedList(this.activeKey());
+    if (!q) return list;
+    return list.filter((r) => r.label.toLowerCase().includes(q));
+  });
+
+  protected approvedRows = computed(() => this.approvedRowsAll().slice(0, this.approvedVisible()));
+  protected approvedHasMore = computed(() => this.approvedVisible() < this.approvedRowsAll().length);
+
+  protected pendingRowsAll = computed<StagingLovItem[]>(() => {
+    const q = this.filter().trim().toLowerCase();
+    const list = this.store.pendingList(this.activeKey());
+    if (!q) return list;
+    return list.filter((r) => r.name.toLowerCase().includes(q));
+  });
+
+  protected pendingRows = computed(() => this.pendingRowsAll().slice(0, this.pendingVisible()));
+  protected pendingHasMore = computed(() => this.pendingVisible() < this.pendingRowsAll().length);
+
+  protected loadMoreApproved(): void {
+    this.approvedVisible.update((v) => v + this.approvedPageSize());
+  }
+
+  protected loadMorePending(): void {
+    this.pendingVisible.update((v) => v + this.pendingPageSize());
+  }
+
+  protected setApprovedPageSize(size: number): void {
+    this.approvedPageSize.set(size);
+    this.approvedVisible.set(size);
+  }
+
+  protected setPendingPageSize(size: number): void {
+    this.pendingPageSize.set(size);
+    this.pendingVisible.set(size);
+  }
+
+  protected refEntityLabel = computed(() => {
+    const f = this.active().fields.find((f) => f.type === 'ref');
+    return f ? MASTER_DATA.find((e) => e.key === f.ref)?.label ?? '' : '';
+  });
+
+  // ── View / tab switching ────────────────────────────────────────────
+  protected setView(v: View): void {
+    this.view.set(v);
+    this.filter.set('');
+    this.showAdd.set(false);
+    this.approvedVisible.set(this.approvedPageSize());
+    this.pendingVisible.set(this.pendingPageSize());
+  }
+
+  protected setActive(key: string): void {
+    if (this.view() === 'confirmed') this.confirmedKey.set(key);
+    else this.stagingKey.set(key);
+    this.filter.set('');
+    this.showAdd.set(false);
+    this.addError.set(null);
+    this.approvedVisible.set(this.approvedPageSize());
+    this.pendingVisible.set(this.pendingPageSize());
+    if (this.view() === 'staging') void this.store.reloadEntity(key);
+  }
+
+  protected onFilterInput(value: string): void {
+    this.filter.set(value);
+    this.approvedVisible.set(this.approvedPageSize());
+    this.pendingVisible.set(this.pendingPageSize());
+  }
+
+  protected onStageFilterChange(stage: string): void {
+    this.store.setStageFilter((stage as LovStage) || '');
+    void this.store.reloadEntity(this.activeKey());
+  }
+
+  // ── Add / Edit flow ──────────────────────────────────────────────────
   protected openAdd(): void {
     const init: Record<string, unknown> = {};
-    for (const f of this.active().fields) init[f.key] = f.type === 'tags' ? [] : '';
+    for (const f of this.active().fields) init[f.key] = f.type === 'yarnGroups' ? [] : '';
     this.draft.set(init);
-    this.error.set('');
+    this.editingOid.set(null);
+    this.addError.set(null);
     this.showAdd.set(true);
+  }
+
+  protected openEdit(row: StagingLovItem): void {
+    const init: Record<string, unknown> = { name: row.name };
+    for (const f of this.active().fields) {
+      if (f.key === 'name') continue;
+      if (f.key === 'oidParent') init['oidParent'] = row.oidParent ?? '';
+      if (f.key === 'yarnGroupOids') init['yarnGroupOids'] = row.yarnGroupOids ?? [];
+    }
+    this.draft.set(init);
+    this.editingOid.set(row.oid);
+    this.addError.set(null);
+    this.showAdd.set(true);
+  }
+
+  protected canEditRow(row: StagingLovItem): boolean {
+    return (row.lovStage === 'DRAFT' || row.lovStage === 'REJECT') && this.canCreate();
   }
 
   protected cancelAdd(): void {
     this.showAdd.set(false);
-    this.error.set('');
+    this.addError.set(null);
+    this.editingOid.set(null);
   }
 
-  protected setField(key: string, val: unknown): void {
-    this.draft.update((d) => ({ ...d, [key]: val }));
-    this.error.set('');
+  protected setDraftValue(key: string, value: unknown): void {
+    this.draft.update((d) => ({ ...d, [key]: value }));
   }
 
-  protected toggleTag(key: string, val: string): void {
-    const cur = (this.draft()[key] as string[]) ?? [];
-    this.setField(key, cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val]);
+  protected toggleYarnGroup(oid: number): void {
+    this.draft.update((d) => {
+      const cur = (d['yarnGroupOids'] as number[]) ?? [];
+      const next = cur.includes(oid) ? cur.filter((x) => x !== oid) : [...cur, oid];
+      return { ...d, yarnGroupOids: next };
+    });
   }
 
-  protected hasTag(key: string, val: string): boolean {
-    return ((this.draft()[key] as string[]) ?? []).includes(val);
+  protected isYarnGroupSelected(oid: number): boolean {
+    return ((this.draft()['yarnGroupOids'] as number[]) ?? []).includes(oid);
   }
 
-  protected refOptions(field: MdField): MdRecord[] {
-    return field.ref ? this.store.list(field.ref) : [];
-  }
+  protected draftValid = computed(() => {
+    const d = this.draft();
+    return this.active().fields.every((f) => {
+      if (!f.required) return true;
+      const v = d[f.key];
+      return v != null && String(v).trim() !== '';
+    });
+  });
 
-  protected refOptionLabel(field: MdField, r: MdRecord): string {
-    const ent = MASTER_DATA.find((e) => e.key === field.ref);
-    return ent ? ent.display(r) : '';
-  }
+  protected async submitAdd(): Promise<void> {
+    if (!this.draftValid() || this.addSubmitting()) return;
+    const entity = this.active();
+    const editingOid = this.editingOid();
+    const d = this.draft();
 
-  protected submit(): void {
-    const e = this.active();
-    const clean: Record<string, unknown> = {};
-    for (const f of e.fields) {
-      const v = this.draft()[f.key];
-      clean[f.key] = typeof v === 'string' ? v.trim() : v;
+    const commonFields = {
+      name: String(d['name'] ?? ''),
+      oidParent: d['oidParent'] ? String(d['oidParent']) : undefined,
+      yarnGroupOids: (d['yarnGroupOids'] as number[]) ?? undefined,
+      employeeCode: this.perms.username() || 'unknown',
+      employeeName: this.perms.fullName() || this.perms.username() || 'Unknown',
+    };
+
+    this.addSubmitting.set(true);
+    this.addError.set(null);
+    try {
+      let res: { ok: boolean; error?: string };
+      if (editingOid != null) {
+        res = await this.store.update(entity, editingOid, commonFields);
+      } else {
+        const segmentNo = this.store.segmentNoFor(entity);
+        if (segmentNo == null) {
+          this.addError.set('Could not resolve the segment number for this entity. Please retry once segments load.');
+          this.addSubmitting.set(false);
+          return;
+        }
+        res = await this.store.create(entity, { ...commonFields, segmentNo: String(segmentNo) });
+      }
+
+      if (res.ok) {
+        this.showAdd.set(false);
+        this.showNotice(editingOid != null ? 'Changes saved.' : `${entity.label} created as a draft.`);
+        this.editingOid.set(null);
+      } else {
+        this.addError.set(res.error ?? 'Could not save this entry.');
+      }
+    } finally {
+      this.addSubmitting.set(false);
     }
-    const res = this.store.add(e, clean);
-    if (!res.ok) {
-      this.error.set(res.error ?? 'Could not add.');
-      return;
+  }
+
+  // ── Workflow actions ──────────────────────────────────────────────
+  protected canSubmitRow(row: StagingLovItem): boolean {
+    return (row.lovStage === 'DRAFT' || row.lovStage === 'REJECT') && this.canSubmit();
+  }
+  protected canReviewRow(row: StagingLovItem): boolean {
+    return row.lovStage === 'INPROCESS' && this.canReview();
+  }
+
+  protected openWorkflow(row: StagingLovItem, kind: WorkflowKind): void {
+    this.workflowTarget.set({ row, kind });
+    this.workflowComments.set('');
+    this.workflowError.set(null);
+  }
+
+  protected closeWorkflow(): void {
+    this.workflowTarget.set(null);
+  }
+
+  protected async confirmWorkflow(): Promise<void> {
+    const target = this.workflowTarget();
+    if (!target) return;
+    const entity = this.active();
+    const body = {
+      employeeCode: this.perms.username() || 'unknown',
+      employeeName: this.perms.fullName() || this.perms.username() || 'Unknown',
+      comments: this.workflowComments() || undefined,
+    };
+
+    this.workflowError.set(null);
+    const call =
+      target.kind === 'submit'
+        ? this.store.submit(entity, target.row.oid, body)
+        : target.kind === 'approve'
+          ? this.store.approve(entity, target.row.oid, body)
+          : this.store.reject(entity, target.row.oid, body);
+
+    const res = await call;
+    if (res.ok) {
+      this.flashOid.set(target.row.oid);
+      const verb = target.kind === 'submit' ? 'submitted for review' : target.kind === 'approve' ? 'approved' : 'rejected';
+      this.showNotice(`"${target.row.name}" was ${verb}.`);
+      setTimeout(() => this.flashOid.set(null), 1200);
+      this.workflowTarget.set(null);
+    } else {
+      this.workflowError.set(res.error ?? 'Action failed. Please try again.');
     }
-    this.flashId.set(res.record!.id);
-    setTimeout(() => this.flashId.set(null), 1100);
-    this.openAdd(); // reset fields, keep panel open for rapid entry
   }
 
-  protected cell(r: MdRecord, key: string, kind: string, ref?: string): string {
-    const v = r[key];
-    if (kind === 'ref') return this.store.refLabel(ref!, v);
-    if (kind === 'tags') return ((v as string[]) ?? []).join(', ');
-    return String(v ?? '');
+  protected stageClass(stage: string): string {
+    switch (stage) {
+      case 'APPROVED':
+      case 'AUTOAPPROVED': return 'ok';
+      case 'INPROCESS': return 'warn';
+      case 'REJECT': return 'bad';
+      default: return 'muted'; // DRAFT
+    }
   }
 
-  protected tagsOf(r: MdRecord, key: string): string[] {
-    return (r[key] as string[]) ?? [];
+  protected oidStr(oid: number): string {
+    return String(oid);
   }
 
-  protected asInput = (e: Event) => e.target as HTMLInputElement;
-  protected asSelect = (e: Event) => e.target as HTMLSelectElement;
+  protected fmtDate(iso: string | null): string {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
 }

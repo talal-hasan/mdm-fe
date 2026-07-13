@@ -1,0 +1,109 @@
+import { Injectable, computed, inject, signal, afterNextRender } from '@angular/core';
+import { Inventory } from '../inventory/inventory';
+import { Item, ItemFilters, ItemListQuery } from '../inventory/inventory.types';
+import { ApiError, InventoryApproval, WorkflowActionBody } from './similarity';
+
+// Requested Items now shows everything NOT yet finally approved — Draft,
+// In review, and Rejected (so a rejected item can be corrected and
+// resubmitted, same as the Master Data staging workflow). Only the final
+// APPROVED state leaves this list.
+const APPROVED_STAGE = 'APPROVED';
+
+@Injectable()
+export class RequestedItemsStore {
+  private readonly api = inject(Inventory);
+  private readonly approvalApi = inject(InventoryApproval);
+  readonly actionPending = signal<number | null>(null);
+
+  readonly query = signal<ItemListQuery>({
+    filters: {},
+    sort: { field: 'updatedAt', dir: 'desc' },
+    pageNumber: 0,
+    pageSize: 50,
+  });
+  readonly items = signal<Item[]>([]);
+  readonly total = signal(0);
+  readonly loading = signal(false);
+  readonly hasMore = signal(false);
+
+  constructor() {
+    afterNextRender(() => {
+      void this.reload();
+    });
+  }
+
+  async reload(): Promise<void> {
+    this.loading.set(true);
+    const q = { ...this.query(), pageNumber: 0 };
+    this.query.set(q);
+    const res = await this.api.list(q, { excludeStage: APPROVED_STAGE });
+    this.items.set(res.items);
+    this.total.set(res.totalElements);
+    this.hasMore.set(!res.last);
+    this.loading.set(false);
+  }
+
+  async loadMore(): Promise<void> {
+    if (this.loading() || !this.hasMore()) return;
+    this.loading.set(true);
+    const nextPage = this.query().pageNumber + 1;
+    const q = { ...this.query(), pageNumber: nextPage };
+    this.query.set(q);
+    const res = await this.api.list(q, { excludeStage: APPROVED_STAGE });
+    this.items.update((c) => [...c, ...res.items]);
+    this.hasMore.set(!res.last);
+    this.loading.set(false);
+  }
+
+  patchFilters(patch: Partial<ItemFilters>): void {
+    this.query.update((q) => ({ ...q, filters: { ...q.filters, ...patch } }));
+    void this.reload();
+  }
+
+  setSort(field: ItemListQuery['sort']['field']): void {
+    this.query.update((q) => ({
+      ...q,
+      sort: { field, dir: q.sort.field === field && q.sort.dir === 'asc' ? 'desc' : 'asc' },
+    }));
+    void this.reload();
+  }
+
+  // Submit moves Draft/Rejected → in review — the item stays in this list,
+  // just under a different stage, so we refetch rather than remove it.
+  async submit(oid: number, body: WorkflowActionBody): Promise<{ ok: boolean; error?: string }> {
+    return this.runAction(oid, () => this.approvalApi.submit(oid, body), 'refresh');
+  }
+
+  // Approve is a final state (leaves this list); reject stays visible so it
+  // can be corrected and resubmitted, so it also just refreshes.
+  async approve(oid: number, body: WorkflowActionBody): Promise<{ ok: boolean; error?: string }> {
+    return this.runAction(oid, () => this.approvalApi.approve(oid, body), 'remove');
+  }
+
+  async reject(oid: number, body: WorkflowActionBody): Promise<{ ok: boolean; error?: string }> {
+    return this.runAction(oid, () => this.approvalApi.reject(oid, body), 'refresh');
+  }
+
+  private async runAction(
+    oid: number,
+    action: () => Promise<unknown>,
+    onSuccess: 'remove' | 'refresh',
+  ): Promise<{ ok: boolean; error?: string }> {
+    this.actionPending.set(oid);
+    try {
+      await action();
+      if (onSuccess === 'remove') {
+        this.items.update((items) => items.filter((i) => i.oid !== oid));
+        this.total.update((t) => Math.max(0, t - 1));
+      } else {
+        await this.reload();
+      }
+      return { ok: true };
+    } catch (err) {
+      const message = err instanceof ApiError ? err.detail?.detail || err.message : 'Something went wrong. Please try again.';
+      return { ok: false, error: message };
+    } finally {
+      this.actionPending.set(null);
+    }
+  }
+}

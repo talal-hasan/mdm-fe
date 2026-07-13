@@ -8,7 +8,6 @@
       @if (perms.can('item.pushToErp')) { <button class="btn" type="button">ERP push</button> }
     </div>
     <div class="inv__topright">
-      <span class="inv__sync">Last sync Jun 7, 05:30 PM</span>
       @if (perms.can('columns.manage')) {
         <div class="inv__cols">
           <button class="iconbtn" type="button" (click)="showCols.set(!showCols())" aria-label="Columns">&#9776;</button>
@@ -26,43 +25,30 @@
 
   <div class="inv__filters">
     <input placeholder="Item code" (input)="onText('itemCode', $any($event.target).value)" />
-    <input class="inv__desc" placeholder="Description" (input)="onText('description', $any($event.target).value)" />
-    <select (change)="onSelect('finish', $any($event.target).value)">
-      <option value="">All finishes</option>
-      <option>Rawwhite</option>
-      <option>Marl</option>
-      <option>Melange</option>
-      <option>Dyed</option>
-    </select>
-    <select (change)="onSelect('group', $any($event.target).value)">
-      <option value="">All groups</option>
-      <option>Spun yarns</option>
-      <option>Filament yarn</option>
-      <option>Elastomeric yarns</option>
-    </select>
+    <input class="inv__desc" placeholder="Search description…" (input)="onText('description', $any($event.target).value)" />
   </div>
 
   <div class="inv__head">
     <span class="cell cell--code" (click)="store.setSort('itemCode')">Item code &#8645;</span>
     <span class="cell cell--desc">Description</span>
-    @if (isVisible('finish')) { <span class="cell cell--finish">Finish</span> }
-    @if (isVisible('group')) { <span class="cell cell--group">Group</span> }
-    @if (isVisible('modified')) { <span class="cell cell--mod" (click)="store.setSort('modified')">Modified &#8645;</span> }
-    @if (isVisible('status')) { <span class="cell cell--status">Status</span> }
+    @if (isVisible('itemType')) { <span class="cell cell--finish">Type</span> }
+    @if (isVisible('uom')) { <span class="cell cell--group">UOM</span> }
+    @if (isVisible('modified')) { <span class="cell cell--mod" (click)="store.setSort('updatedAt')">Modified &#8645;</span> }
+    @if (isVisible('itemStage')) { <span class="cell cell--status">Stage</span> }
   </div>
 
   <cdk-virtual-scroll-viewport itemSize="52" class="inv__vp">
     <div class="inv__row" *cdkVirtualFor="let it of store.items()">
-      <span class="cell cell--code">{{ it.itemCode }}</span>
-      <span class="cell cell--desc">{{ it.description }}</span>
-      @if (isVisible('finish')) { <span class="cell cell--finish">{{ it.finish }}</span> }
-      @if (isVisible('group')) { <span class="cell cell--group">{{ it.group }}</span> }
+      <span class="cell cell--code inv__link" (click)="openDetail(it.oid)">{{ it.itemCode }}</span>
+      <span class="cell cell--desc" [title]="it.description">{{ it.description }}</span>
+      @if (isVisible('itemType')) { <span class="cell cell--finish">{{ it.itemType }}</span> }
+      @if (isVisible('uom')) { <span class="cell cell--group">{{ it.uom }}</span> }
       @if (isVisible('modified')) {
-        <span class="cell cell--mod">{{ it.modified ? (it.modified | date: 'dd MMM, y') : '—' }}</span>
+        <span class="cell cell--mod">{{ it.modified ?? '—' }}</span>
       }
-      @if (isVisible('status')) {
+      @if (isVisible('itemStage')) {
         <span class="cell cell--status">
-          <span class="pill" [class]="'pill--' + statusClass(it.status)">{{ statusLabel(it.status) }}</span>
+          <span class="pill" [class]="'pill--' + stageClass(it.itemStage)">{{ it.itemStage }}</span>
         </span>
       }
     </div>
@@ -88,3 +74,7 @@
     </span>
   </footer>
 </div>
+
+@if (selectedOid()) {
+  <app-item-detail-panel [oid]="selectedOid()!" (close)="selectedOid.set(null)" />
+}

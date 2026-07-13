@@ -1,92 +1,313 @@
 <div class="md">
-  <aside class="md__rail">
-    <div class="md__railhead">Master data</div>
-    @for (e of entities; track e.key) {
-      <button type="button" class="md__railitem" [class.is-active]="e.key === activeKey()" (click)="setActive(e.key)">
-        <span class="md__raillabel">{{ e.label }}</span>
-        <span class="md__railbadge">{{ store.count(e.key) }}</span>
+  <header class="md__head">
+    <h1 class="md__title">Master data</h1>
+    @if (store.loading()) { <span class="md__loading">Loading…</span> }
+  </header>
+
+  @if (store.loadError()) {
+    <div class="md__banner md__banner--error">{{ store.loadError() }}</div>
+  }
+
+  @if (notice()) {
+    <div class="md__banner md__banner--success">{{ notice() }}</div>
+  }
+
+  <!-- ── Top-level view toggle ─────────────────────────────────────── -->
+  <div class="md__viewtoggle">
+    <button type="button" class="md__viewbtn" [class.is-on]="view() === 'confirmed'" (click)="setView('confirmed')">
+      Confirmed
+      <span class="md__viewhint">Live values, read-only</span>
+    </button>
+    <button type="button" class="md__viewbtn" [class.is-on]="view() === 'staging'" (click)="setView('staging')">
+      Staging
+      <span class="md__viewhint">Draft → review → approve</span>
+    </button>
+  </div>
+
+  <!-- ── Entity sub-tabs, scoped to the active view ───────────────── -->
+  <nav class="md__tabs">
+    @for (e of (view() === 'confirmed' ? confirmedEntities : stagingEntities); track e.key) {
+      <button type="button" class="md__tab" [class.is-on]="activeKey() === e.key" (click)="setActive(e.key)">
+        {{ e.label }}
       </button>
     }
-  </aside>
+  </nav>
 
-  <section class="md__panel">
-    <header class="md__head">
-      <div class="md__titlewrap">
-        <h1 class="md__title">{{ active().label }}</h1>
-        <span class="md__sub">{{ store.count(activeKey()) }} values</span>
-      </div>
-      <div class="md__actions">
-        <input class="md__filter" [value]="filter()" placeholder="Filter…" (input)="filter.set(asInput($event).value)" />
-        @if (!showAdd()) {
-          <button type="button" class="md__btn md__btn--primary" (click)="openAdd()">+ Add {{ active().label.toLowerCase() }}</button>
-        }
-      </div>
-    </header>
+  <div class="md__toolbar">
+    <input class="md__search" placeholder="Filter {{ active().label.toLowerCase() }}…" [value]="filter()" (input)="onFilterInput($any($event.target).value)" />
 
-    @if (showAdd()) {
-      <div class="md__addcard">
-        <div class="md__addgrid">
-          @for (f of active().fields; track f.key) {
-            <div class="md__addfield">
-              <label class="md__lbl">{{ f.label }}</label>
-              @switch (f.type) {
-                @case ('text') {
-                  <input class="md__input" [value]="(draft()[f.key] ?? '') + ''" [placeholder]="f.placeholder ?? ''" (input)="setField(f.key, asInput($event).value)" />
-                }
-                @case ('ref') {
-                  <select class="md__input" (change)="setField(f.key, asSelect($event).value)">
-                    <option value="" disabled [selected]="!draft()[f.key]">Select {{ f.label.toLowerCase() }}…</option>
-                    @for (o of refOptions(f); track o.id) {
-                      <option [value]="o.id" [selected]="o.id === draft()[f.key]">{{ refOptionLabel(f, o) }}</option>
-                    }
-                  </select>
-                }
-                @case ('tags') {
-                  <div class="md__tags">
-                    @for (opt of f.options ?? []; track opt) {
-                      <button type="button" class="md__tag" [class.is-on]="hasTag(f.key, opt)" (click)="toggleTag(f.key, opt)">{{ opt }}</button>
-                    }
-                  </div>
-                }
-              }
-            </div>
-          }
-        </div>
-
-        @if (error()) { <p class="md__error">{{ error() }}</p> }
-
-        <div class="md__addfoot">
-          <button type="button" class="md__btn" (click)="cancelAdd()">Done</button>
-          <button type="button" class="md__btn md__btn--primary" [disabled]="!valid()" (click)="submit()">Save</button>
-        </div>
-      </div>
+    @if (view() === 'staging') {
+      <select class="md__stagefilter" (change)="onStageFilterChange($any($event.target).value)">
+        <option value="">All stages</option>
+        @for (s of stageOptions; track s) { <option [value]="s" [selected]="store.stageFilter() === s">{{ s }}</option> }
+      </select>
+      @if (canCreate()) {
+        <button type="button" class="btn btn--primary" (click)="openAdd()">+ Add {{ active().label.toLowerCase() }}</button>
+      }
     }
+  </div>
 
-    <div class="md__table">
-      <div class="md__row md__row--head">
-        @for (c of active().columns; track c.key) {
-          <span class="md__c">{{ c.label }}</span>
+  <!-- ── Confirmed: read-only list ─────────────────────────────────── -->
+  @if (view() === 'confirmed') {
+    @if (!approvedRowsAll().length) {
+      <div class="md__empty">No confirmed {{ active().label.toLowerCase() }} values found.</div>
+    } @else {
+      <div class="md__table">
+        <div class="md__row md__row--head">
+          <span class="md__c md__c--name">Name</span>
+          <span class="md__c md__c--code">Code</span>
+        </div>
+        @for (v of approvedRows(); track v.code) {
+          <div class="md__row">
+            <span class="md__c md__c--name">{{ v.label }}</span>
+            <span class="md__c md__c--code">{{ v.code }}</span>
+          </div>
         }
       </div>
-      @for (r of rows(); track r.id) {
-        <div class="md__row" [class.is-new]="r.id === flashId()">
-          @for (c of active().columns; track c.key) {
-            <span class="md__c">
-              @switch (c.kind) {
-                @case ('ref') { <span class="md__pill">{{ store.refLabel(c.ref!, r[c.key]) }}</span> }
-                @case ('tags') {
-                  <span class="md__chips">
-                    @for (t of tagsOf(r, c.key); track t) { <span class="md__chip">{{ t }}</span> }
-                  </span>
-                }
-                @default { {{ cell(r, c.key, c.kind, c.ref) }} }
+      <footer class="md__foot">
+        <span class="md__count">{{ approvedRowsAll().length }} records · showing {{ approvedRows().length }}</span>
+        <span class="md__footright">
+          <label class="md__per">Per page
+            <select (change)="setApprovedPageSize(+$any($event.target).value)">
+              @for (n of pageSizes; track n) { <option [value]="n" [selected]="n === approvedPageSize()">{{ n }}</option> }
+            </select>
+          </label>
+          @if (approvedHasMore()) {
+            <button type="button" class="btn" (click)="loadMoreApproved()">Load more</button>
+          } @else {
+            <span class="md__end">End of results</span>
+          }
+        </span>
+      </footer>
+    }
+  }
+
+  <!-- ── Staging: workflow table ───────────────────────────────────── -->
+  @if (view() === 'staging') {
+    @if (!pendingRowsAll().length) {
+      <div class="md__empty">Nothing here{{ store.stageFilter() ? ' for stage ' + store.stageFilter() : '' }}.</div>
+    } @else {
+      <div class="md__table">
+        <div class="md__row md__row--head">
+          <span class="md__c md__c--name">Name</span>
+          @if (active().fields.some(f => f.type === 'ref')) { <span class="md__c md__c--ref">{{ refEntityLabel() }}</span> }
+          @if (active().fields.some(f => f.type === 'yarnGroups')) { <span class="md__c md__c--groups">Yarn groups</span> }
+          <span class="md__c md__c--code">Code</span>
+          <span class="md__c md__c--requester">Requested by</span>
+          <span class="md__c md__c--mod">Modified</span>
+          <span class="md__c md__c--stage">Stage</span>
+          <span class="md__c md__c--actions">Actions</span>
+        </div>
+        @for (row of pendingRows(); track row.oid) {
+          <div class="md__row" [class.md__row--flash]="flashOid() === row.oid">
+            <span class="md__c md__c--name">
+              {{ row.name }}
+              @if (row.lovStage === 'REJECT' && row.reason) {
+                <span class="md__reason" [title]="row.reason">⚠ {{ row.reason }}</span>
               }
             </span>
+            @if (active().fields.some(f => f.type === 'ref')) {
+              <span class="md__c md__c--ref">{{ store.refLabel(active().fields[0].ref!, row.oidParent) }}</span>
+            }
+            @if (active().fields.some(f => f.type === 'yarnGroups')) {
+              <span class="md__c md__c--groups">
+                @for (oid of row.yarnGroupOids; track oid) {
+                  <span class="md__tag">{{ store.yarnGroups().find(g => g.oid === oid)?.name ?? oid }}</span>
+                }
+              </span>
+            }
+            <span class="md__c md__c--code">{{ row.code ?? '—' }}</span>
+            <span class="md__c md__c--requester">{{ row.requestedByEmployeeName ?? row.requestedByEmployeeCode ?? '—' }}</span>
+            <span class="md__c md__c--mod">{{ fmtDate(row.updatedAt) }}</span>
+            <span class="md__c md__c--stage">
+              <span class="pill" [class]="'pill--' + stageClass(row.lovStage)">{{ row.lovStage }}</span>
+            </span>
+            <span class="md__c md__c--actions">
+              <button type="button" class="md__action md__action--ghost" (click)="openHistory(row)">History</button>
+              @if (canEditRow(row)) {
+                <button type="button" class="md__action" (click)="openEdit(row)">Edit</button>
+              }
+              @if (canSubmitRow(row)) {
+                <button type="button" class="md__action" (click)="openWorkflow(row, 'submit')">Submit</button>
+              }
+              @if (canReviewRow(row)) {
+                <button type="button" class="md__action md__action--ok" (click)="openWorkflow(row, 'approve')">Approve</button>
+                <button type="button" class="md__action md__action--bad" (click)="openWorkflow(row, 'reject')">Reject</button>
+              }
+            </span>
+          </div>
+        }
+      </div>
+      <footer class="md__foot">
+        <span class="md__count">{{ pendingRowsAll().length }} records · showing {{ pendingRows().length }}</span>
+        <span class="md__footright">
+          <label class="md__per">Per page
+            <select (change)="setPendingPageSize(+$any($event.target).value)">
+              @for (n of pageSizes; track n) { <option [value]="n" [selected]="n === pendingPageSize()">{{ n }}</option> }
+            </select>
+          </label>
+          @if (pendingHasMore()) {
+            <button type="button" class="btn" (click)="loadMorePending()">Load more</button>
+          } @else {
+            <span class="md__end">End of results</span>
           }
-        </div>
-      } @empty {
-        <div class="md__empty">No {{ active().label.toLowerCase() }} values{{ filter() ? ' match your filter' : ' yet' }}.</div>
-      }
-    </div>
-  </section>
+        </span>
+      </footer>
+    }
+  }
 </div>
+
+<!-- ── Add / Edit drawer ──────────────────────────────────────────── -->
+@if (showAdd()) {
+  <div class="md__backdrop" (click)="cancelAdd()">
+    <aside class="md__drawer" (click)="$event.stopPropagation()">
+      <header class="md__drawerhead">
+        <h2>{{ editingOid() != null ? 'Edit' : 'Add' }} {{ active().label.toLowerCase() }}</h2>
+        <button type="button" class="md__close" (click)="cancelAdd()" aria-label="Close">&#10005;</button>
+      </header>
+
+      <div class="md__drawerbody">
+        @if (addError()) { <div class="md__banner md__banner--error">{{ addError() }}</div> }
+
+        @for (f of active().fields; track f.key) {
+          <label class="md__label">{{ f.label }} @if (f.required) { <span class="md__req">•</span> }</label>
+
+          @switch (f.type) {
+            @case ('text') {
+              <input class="md__input" [placeholder]="f.placeholder ?? ''" [value]="(draft()[f.key] ?? '') + ''" (input)="setDraftValue(f.key, $any($event.target).value)" />
+            }
+            @case ('ref') {
+              <select class="md__input" (change)="setDraftValue(f.key, $any($event.target).value)">
+                <option value="" disabled [selected]="!draft()[f.key]">Select {{ f.label.toLowerCase() }}…</option>
+                @for (r of store.approvedList(f.ref!); track r.code) {
+                  <option [value]="r.code" [selected]="draft()[f.key] === r.code">{{ r.label }}</option>
+                }
+              </select>
+            }
+            @case ('yarnGroups') {
+              <div class="md__groupgrid">
+                @for (g of store.yarnGroups(); track g.oid) {
+                  <button type="button" class="md__grouptag" [class.is-on]="isYarnGroupSelected(g.oid)" (click)="toggleYarnGroup(g.oid)">
+                    {{ g.name }}
+                  </button>
+                }
+              </div>
+            }
+          }
+        }
+      </div>
+
+      <footer class="md__drawerfoot">
+        <button type="button" class="btn" (click)="cancelAdd()">Cancel</button>
+        <button type="button" class="btn btn--primary" [disabled]="!draftValid() || addSubmitting()" (click)="submitAdd()">
+          {{ addSubmitting() ? 'Saving…' : (editingOid() != null ? 'Save changes' : 'Create draft') }}
+        </button>
+      </footer>
+    </aside>
+  </div>
+}
+
+<!-- ── Workflow confirm dialog ────────────────────────────────────── -->
+@if (workflowTarget(); as t) {
+  <div class="md__backdrop" (click)="closeWorkflow()">
+    <div class="md__dialog" (click)="$event.stopPropagation()">
+      <h2 class="md__dialogtitle">
+        {{ t.kind === 'submit' ? 'Submit for review' : t.kind === 'approve' ? 'Approve entry' : 'Reject entry' }}
+      </h2>
+      <p class="md__dialogsub">
+        <strong>{{ t.row.name }}</strong>
+        @if (t.kind === 'submit') { will move to <em>In review</em>. }
+        @if (t.kind === 'approve') { will be approved and synced to Oracle. }
+        @if (t.kind === 'reject') { will be sent back for correction. }
+      </p>
+
+      @if (workflowError()) { <div class="md__banner md__banner--error">{{ workflowError() }}</div> }
+
+      <label class="md__label">Comments @if (t.kind === 'reject') { <span class="md__req">•</span> }</label>
+      <textarea class="md__textarea" rows="3" placeholder="Optional notes…" [value]="workflowComments()" (input)="workflowComments.set($any($event.target).value)"></textarea>
+
+      <div class="md__dialogactions">
+        <button type="button" class="btn" (click)="closeWorkflow()">Cancel</button>
+        <button
+          type="button"
+          class="btn"
+          [class.btn--primary]="t.kind !== 'reject'"
+          [class.btn--danger]="t.kind === 'reject'"
+          [disabled]="t.kind === 'reject' && !workflowComments().trim()"
+          (click)="confirmWorkflow()"
+        >
+          {{ t.kind === 'submit' ? 'Submit' : t.kind === 'approve' ? 'Approve' : 'Reject' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ── History slide-over ─────────────────────────────────────────── -->
+@if (historyTarget(); as h) {
+  <div class="md__backdrop" (click)="closeHistory()">
+    <aside class="md__historypanel" (click)="$event.stopPropagation()">
+      <header class="md__drawerhead">
+        <div>
+          <h2>History</h2>
+          <p class="md__historysub">{{ h.name }}</p>
+        </div>
+        <button type="button" class="md__close" (click)="closeHistory()" aria-label="Close">&#10005;</button>
+      </header>
+
+      <div class="md__historybody">
+        @if (historyLoading()) {
+          <div class="md__empty">Loading history…</div>
+        } @else if (historyError()) {
+          <div class="md__banner md__banner--error">{{ historyError() }}</div>
+        } @else if (!historyEntries().length) {
+          <div class="md__empty">No history recorded yet.</div>
+        } @else {
+          <ol class="md__timeline">
+            @for (entry of historyEntries(); track entry.oid) {
+              <li class="md__tlitem">
+                <span class="md__tldot" [class]="'md__tldot--' + actionDotClass(entry.actionType)"></span>
+                <div class="md__tlcontent">
+                  <div class="md__tlhead">
+                    <span class="md__tlaction">{{ actionLabel(entry.actionType) }}</span>
+                    <span class="md__tltime">{{ fmtDate(entry.performedAt) }}</span>
+                  </div>
+                  <div class="md__tlby">{{ entry.performedByEmployeeName ?? entry.performedByEmployeeCode ?? 'Unknown' }}</div>
+
+                  @if (entry.fromStage && entry.fromStage !== entry.toStage) {
+                    <div class="md__tltransition">
+                      <span class="pill" [class]="'pill--' + stageClass(entry.fromStage)">{{ entry.fromStage }}</span>
+                      <span class="md__tlarrow">→</span>
+                      <span class="pill" [class]="'pill--' + stageClass(entry.toStage)">{{ entry.toStage }}</span>
+                    </div>
+                  }
+
+                  @if (entry.comments) {
+                    <p class="md__tlcomment">"{{ entry.comments }}"</p>
+                  }
+
+                  @if (fieldDiff(entry); as diff) {
+                    @if (diff.length) {
+                      <div class="md__tldiff">
+                        @for (d of diff; track d.field) {
+                          <div class="md__tldiffrow">
+                            <span class="md__tldifffield">{{ d.field }}</span>
+                            <span class="md__tldiffvals">
+                              <span class="md__tldiffold">{{ d.before }}</span>
+                              <span class="md__tlarrow">→</span>
+                              <span class="md__tldiffnew">{{ d.after }}</span>
+                            </span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  }
+                </div>
+              </li>
+            }
+          </ol>
+        }
+      </div>
+    </aside>
+  </div>
+}

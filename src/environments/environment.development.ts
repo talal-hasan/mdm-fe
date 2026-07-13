@@ -1,10 +1,11 @@
 export const environment = {
-  authEnabled: false,
+  authEnabled: true,
   production: false,
   keycloak: {
-    url: 'http://10.111.0.108:9090',
+    url: 'https://keycloak-up.octans.ai/',
     realm: 'mdm',
     clientId: 'mdm-web',
   },
-  apiBaseUrl: 'http://10.111.0.108:9091',
+  apiBaseUrl: 'http://10.111.0.100:27598',
+  similarityApiBaseUrl: 'http://10.111.0.108:26301',
 };

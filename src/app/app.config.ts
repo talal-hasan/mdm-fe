@@ -8,7 +8,8 @@ import {
   includeBearerTokenInterceptor,
 } from 'keycloak-angular';
 import { routes } from './app.routes';
-import { provideMdmKeycloak} from './core/auth/keycloak.providers';
+import { provideMdmKeycloak } from './core/auth/keycloak.providers';
+import { tempTokenInterceptor } from './core/auth/temp-token.interceptor';
 import { environment } from '../environments/environment';
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -24,7 +25,7 @@ const authProviders = environment.authEnabled
       { provide: INCLUDE_BEARER_TOKEN_INTERCEPTOR_CONFIG, useValue: [apiCondition] },
       provideHttpClient(withInterceptors([includeBearerTokenInterceptor])),
     ]
-  : [provideHttpClient()];
+  : [provideHttpClient(withInterceptors([tempTokenInterceptor]))];
 
 export const appConfig: ApplicationConfig = {
   providers: [

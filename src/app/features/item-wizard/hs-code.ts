@@ -1,4 +1,7 @@
-import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { FormSnapshot } from './wizard.types';
 
 export interface HsSuggestResponse {
@@ -12,19 +15,44 @@ export interface HsDescriptionsResponse {
   descriptions: string[];
 }
 
+interface ApiHsCodeItem {
+  hsCode: string;
+  hsCodeDesc: string;
+}
+
+interface ApiHsCodeResponse {
+  code: number;
+  data: {
+    content: ApiHsCodeItem[];
+    last: boolean;
+    totalElements: number;
+    totalPages: number;
+  };
+  status: string;
+}
+
+const MAX_PAGES = 40;
+const PAGE_SIZE = 100;
+
 @Injectable({ providedIn: 'root' })
 export class HsCode {
+  private readonly http = inject(HttpClient);
+
+  // Cached grouped map: hsCode -> unique list of hsCodeDesc values seen for
+  // it. The same code legitimately appears multiple times with different
+  // descriptions in the source data — grouping here is what makes the
+  // existing single/multi/manual description UI branches work correctly
+  // against real data with no changes needed to hs-code-field.ts.
+  private cache: Map<string, string[]> | null = null;
+
   /**
-   * PRODUCTION:
-   *   POST /api/hs-code/suggest        body = current selections  -> HsSuggestResponse
-   *   GET  /api/hs-code/list                                      -> HsListResponse
-   *   GET  /api/hs-code/{code}/descriptions                       -> HsDescriptionsResponse
-   * Swap each mock for firstValueFrom(this.http...) against environment.apiBaseUrl.
+   * PRODUCTION: no dedicated "suggest" endpoint has been provided yet — this
+   * stays mocked until one exists. Swap for a real POST /hs-code/suggest call
+   * against environment.apiBaseUrl once available.
    */
   async suggest(selections: FormSnapshot): Promise<HsSuggestResponse> {
     await delay();
     void selections;
-    // Dummy: a code with multiple descriptions (multi-select branch).
     return {
       hsCode: '5205.23.00',
       descriptions: [
@@ -35,32 +63,40 @@ export class HsCode {
   }
 
   async list(): Promise<HsListResponse> {
-    await delay();
-    return { codes: ['5205.11.00', '5205.23.00', '5402.33.00', '5509.21.00', '5106.10.00'] };
+    await this.ensureLoaded();
+    return { codes: [...this.cache!.keys()].sort() };
   }
 
   async descriptions(code: string): Promise<HsDescriptionsResponse> {
-    await delay();
-    return { descriptions: DESC_MAP[code] ?? [] };
+    await this.ensureLoaded();
+    return { descriptions: this.cache!.get(code) ?? [] };
+  }
+
+  private async ensureLoaded(): Promise<void> {
+    if (this.cache) return;
+    const map = new Map<string, string[]>();
+    let page = 0;
+    while (page < MAX_PAGES) {
+      const res = await firstValueFrom(
+        this.http.post<ApiHsCodeResponse>(
+          `${environment.apiBaseUrl}/mdm/api/v1/core/hs-codes`,
+          null,
+          { params: { pageNumber: String(page), pageSize: String(PAGE_SIZE) } },
+        ),
+      );
+      const content = res.data?.content ?? [];
+      for (const item of content) {
+        const list = map.get(item.hsCode) ?? [];
+        if (!list.includes(item.hsCodeDesc)) list.push(item.hsCodeDesc);
+        map.set(item.hsCode, list);
+      }
+      if (res.data?.last || content.length === 0) break;
+      page++;
+    }
+    this.cache = map;
   }
 }
 
 function delay(): Promise<void> {
   return new Promise((r) => setTimeout(r, 250));
 }
-
-// Dummy descriptions per code: single / multiple / none — to exercise every branch.
-const DESC_MAP: Record<string, string[]> = {
-  '5205.11.00': ['Cotton yarn, single, uncombed, 714.29 decitex or more'],
-  '5205.23.00': [
-    'Cotton yarn, single, combed, 192.31 to 232.56 decitex',
-    'Cotton yarn, single, combed, not put up for retail sale',
-  ],
-  '5402.33.00': [
-    'Textured yarn of polyesters',
-    'Synthetic filament yarn, textured, of polyesters',
-    'Polyester textured filament, not for retail',
-  ],
-  '5509.21.00': ['Yarn of polyester staple fibres, single'],
-  '5106.10.00': [], // none -> manual description
-};

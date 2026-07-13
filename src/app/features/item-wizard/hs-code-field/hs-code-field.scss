@@ -43,7 +43,7 @@
   font-size: 13px;
   color: var(--mdm-text);
   background: var(--mdm-card);
-  border: 1px solid var(--mdm-border);
+  border: 1px solid var(--mdm-outline-variant);
   border-radius: var(--mdm-radius-sm);
   outline: none;
 
@@ -71,7 +71,7 @@
   font: inherit;
   font-size: 13px;
   white-space: nowrap;
-  border: 1px solid var(--mdm-border);
+  border: 1px solid var(--mdm-outline-variant);
   border-radius: var(--mdm-radius-sm);
   background: var(--mdm-card);
   cursor: pointer;

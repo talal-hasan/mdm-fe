@@ -1,13 +1,17 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { CdkConnectedOverlay, CdkOverlayOrigin } from '@angular/cdk/overlay';
 import { Lov } from '../lov';
 import { WizardStore } from '../wizard-store';
 import { CompositionRow, FieldDef, LovOption } from '../wizard.types';
 
+const MAX_CONTENT_ITEMS = 5;
+
 @Component({
   selector: 'app-composition-field',
+  imports: [CdkConnectedOverlay, CdkOverlayOrigin],
   styleUrl: './composition-field.scss',
   template: `
-    <p class="cf__hint">One entry fills 100% automatically. Add more to split the ratio.</p>
+    <p class="cf__hint">One entry fills 100% automatically. Add more to split the ratio. Max {{ maxItems }} items.</p>
 
     @for (r of rows(); track r.value) {
       <div class="cf__row">
@@ -20,25 +24,40 @@ import { CompositionRow, FieldDef, LovOption } from '../wizard.types';
       </div>
     }
 
-    <div class="cf__add">
-      <input
-        class="cf__search"
-        [value]="search()"
-        [placeholder]="'Add ' + field().label.toLowerCase() + '…'"
-        (focus)="focused.set(true)"
-        (blur)="closeSoon()"
-        (input)="search.set(asInput($event).value)"
-      />
-      @if (focused()) {
-        <div class="cf__menu">
-          @for (o of available(); track o.value) {
-            <button type="button" class="cf__option" (mousedown)="add(o)">{{ o.label }}</button>
-          } @empty {
-            <div class="cf__empty">No matches</div>
-          }
-        </div>
-      }
-    </div>
+    @if (atLimit()) {
+      <p class="cf__limitMsg">Maximum {{ maxItems }} items reached. Remove one to add another.</p>
+    } @else {
+      <div class="cf__add">
+        <input
+          #trigger
+          cdkOverlayOrigin
+          #origin="cdkOverlayOrigin"
+          class="cf__search"
+          [value]="search()"
+          [placeholder]="'Add ' + field().label.toLowerCase() + '…'"
+          (focus)="focused.set(true)"
+          (blur)="closeSoon()"
+          (input)="search.set(asInput($event).value)"
+        />
+
+        <ng-template
+          cdkConnectedOverlay
+          [cdkConnectedOverlayOrigin]="origin"
+          [cdkConnectedOverlayOpen]="focused()"
+          [cdkConnectedOverlayWidth]="triggerWidth()"
+          [cdkConnectedOverlayPositions]="overlayPositions"
+          [cdkConnectedOverlayViewportMargin]="8"
+        >
+          <div class="cf__menu">
+            @for (o of available(); track o.value) {
+              <button type="button" class="cf__option" (mousedown)="add(o)">{{ o.label }}</button>
+            } @empty {
+              <div class="cf__empty">No matches</div>
+            }
+          </div>
+        </ng-template>
+      </div>
+    }
 
     @if (rows().length) {
       <div class="cf__total" [class.cf__total--over]="over()">
@@ -57,8 +76,21 @@ export class CompositionField {
   private lov = inject(Lov);
 
   protected readonly Math = Math;
+  protected readonly maxItems = MAX_CONTENT_ITEMS;
   protected search = signal('');
   protected focused = signal(false);
+
+  private trigger = viewChild<ElementRef<HTMLInputElement>>('trigger');
+
+  protected readonly overlayPositions = [
+    { originX: 'start' as const, originY: 'bottom' as const, overlayX: 'start' as const, overlayY: 'top' as const, offsetY: 4 },
+    { originX: 'start' as const, originY: 'top' as const, overlayX: 'start' as const, overlayY: 'bottom' as const, offsetY: -4 },
+  ];
+
+  protected triggerWidth = computed(() => {
+    const el = this.trigger()?.nativeElement;
+    return el ? el.getBoundingClientRect().width : 300;
+  });
 
   private options = this.lov.options(
     computed(() => this.field().lov?.key),
@@ -70,6 +102,7 @@ export class CompositionField {
   protected single = computed(() => this.rows().length === 1);
   protected total = computed(() => this.rows().reduce((s, r) => s + (r.ratio || 0), 0));
   protected over = computed(() => this.total() > 100);
+  protected atLimit = computed(() => this.rows().length >= MAX_CONTENT_ITEMS);
 
   protected available = computed<LovOption[]>(() => {
     const chosen = new Set(this.rows().map((r) => r.value));
@@ -83,7 +116,8 @@ export class CompositionField {
   }
 
   protected add(o: LovOption): void {
-    this.commit([...this.rows(), { value: o.value, label: o.label, ratio: 0 }]);
+    if (this.atLimit()) return; // guard: max items enforced even if a stray click slips through
+    this.commit([...this.rows(), { value: o.value, label: o.label, ratio: 0, code: o.code }]);
     this.search.set('');
   }
 

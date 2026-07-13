@@ -1,7 +1,7 @@
 <div class="wz">
   <header class="wz__head">
     <span class="wz__title">New item</span>
-    @if (segment()) { <span class="wz__chip">{{ segment()!.label }} · {{ segment()!.organization }}</span> }
+    @if (segment()) { <span class="wz__chip">{{ segment()!.label }}@if (orgSummaryLabel()) { · {{ orgSummaryLabel() }} }</span> }
     @if (selectedType()) { <span class="wz__chip wz__chip--accent">{{ typeLabel() }}</span> }
   </header>
 
@@ -27,39 +27,116 @@
           @switch (s.kind) {
             @case ('segment') {
               <h2 class="wz__h">Choose business segment</h2>
-              <p class="wz__sub">The organization is set automatically from your choice.</p>
+              <p class="wz__sub">Available organizations depend on your choice.</p>
               <div class="wz__cards">
                 @for (seg of segments; track seg.id) {
                   <button type="button" class="wz__card" [class.is-on]="segment()?.id === seg.id" (click)="chooseSegment(seg)">
                     <span class="wz__cardname">{{ seg.label }}</span>
-                    <span class="wz__carddesc">{{ seg.organization }}</span>
+                    <span class="wz__carddesc">{{ seg.hint }}</span>
                   </button>
                 }
               </div>
+            }
+            @case ('organizations') {
+              <h2 class="wz__h">Select organizations</h2>
+              <p class="wz__sub">Choose one or more organizations this item applies to.</p>
+
+              @if (organizationsLoading()) {
+                <div class="wz__orgLoading">Loading organizations…</div>
+              } @else if (!organizations().length) {
+                <div class="wz__orgEmpty">No organizations found for this segment.</div>
+              } @else {
+                <div class="wz__orgToolbar">
+                  <button type="button" class="wz__orgSelectAll" (click)="toggleAllOrgs()">
+                    {{ selectedOrgIds().size === organizations().length ? 'Deselect all' : 'Select all' }}
+                  </button>
+                  <span class="wz__orgCount">{{ selectedOrgIds().size }} of {{ organizations().length }} selected</span>
+                </div>
+                <div class="wz__orgList">
+                  @for (org of organizations(); track org.organizationId) {
+                    <label class="wz__orgRow" [class.wz__orgRow--on]="selectedOrgIds().has(org.organizationId)">
+                      <input
+                        type="checkbox"
+                        [checked]="selectedOrgIds().has(org.organizationId)"
+                        (change)="toggleOrg(org.organizationId)"
+                      />
+                      <span class="wz__orgCheck"></span>
+                      <span class="wz__orgName">{{ org.organizationName }}</span>
+                      <span class="wz__orgCode">{{ org.organizationCode }}</span>
+                    </label>
+                  }
+                </div>
+              }
             }
             @case ('type') {
               <h2 class="wz__h">Choose yarn type</h2>
-              <div class="wz__cards">
-                @for (t of types; track t.id) {
-                  <button type="button" class="wz__card" [class.is-on]="selectedType() === t.id" (click)="chooseType(t.id)">
-                    <span class="wz__cardname">{{ t.label }}</span>
-                    <span class="wz__carddesc">{{ t.hint }}</span>
-                  </button>
-                }
-              </div>
+              @if (typesLoading()) {
+                <div class="wz__orgLoading">Loading types…</div>
+              } @else {
+                <div class="wz__cards">
+                  @for (t of types(); track t.id) {
+                    <button type="button" class="wz__card" [class.is-on]="selectedType() === t.id" (click)="chooseType(t.id)">
+                      <span class="wz__cardname">{{ t.label }}</span>
+                    </button>
+                  }
+                </div>
+              }
             }
             @case ('review') {
-              <h2 class="wz__h">Review &amp; submit</h2>
-              <p class="wz__sub">Confirm the details below. Item code is assigned on approval; duplicates are checked after submit.</p>
-              <div class="wz__reviewdesc">{{ store.description() || '—' }}</div>
-              <dl class="wz__summary">
-                @for (row of summary(); track row.label) {
-                  <div class="wz__srow">
-                    <dt>{{ row.label }}</dt>
-                    <dd>{{ row.value }}</dd>
+              @if (submitResult()?.autoApproved) {
+                <div class="wz__success">
+                  <div class="wz__successIcon">✓</div>
+                  <h2 class="wz__h">Item created and approved</h2>
+                  <p class="wz__sub">
+                    This item scored below the {{ 85 }}% similarity threshold, so it was auto-approved and synced to
+                    ERP — no manual review needed.
+                  </p>
+                  <div class="wz__successCard">
+                    <div class="wz__successCode">{{ submitResult()!.itemCode ?? 'Assigned on sync' }}</div>
+                    <div class="wz__successDesc">{{ submitResult()!.description }}</div>
+                    @if (submitResult()!.topSimilarityPercentage != null) {
+                      <div class="wz__successMeta">Top match: {{ submitResult()!.topSimilarityPercentage }}%</div>
+                    }
+                  </div>
+                  <div class="wz__successActions">
+                    <a class="wz__btn wz__btn--primary" routerLink="/inventory">View in Inventory</a>
+                    <button type="button" class="wz__btn" (click)="startOver()">Create another item</button>
+                  </div>
+                </div>
+              } @else {
+                <h2 class="wz__h">Review &amp; submit</h2>
+                <p class="wz__sub">Confirm the details below. Item code is assigned on approval; duplicates are checked after submit.</p>
+                <div class="wz__threshold">
+                  <span class="wz__thresholdIcon">ⓘ</span>
+                  <span>
+                    On submit, this item is automatically compared against existing inventory. A top match under
+                    <strong>85%</strong> is auto-approved and synced to ERP immediately. <strong>85%</strong> or above
+                    routes it to <strong>Requested Items</strong> for manual review.
+                  </span>
+                </div>
+                @if (submitError()) {
+                  <div class="wz__error">
+                    @if (submitErrorCode()) { <span class="wz__errorCode">{{ submitErrorCode() }}</span> }
+                    <span>{{ submitError() }}</span>
                   </div>
                 }
-              </dl>
+                <div class="wz__reviewdesc">{{ liveDescription() || '—' }}</div>
+                <dl class="wz__summary">
+                  @for (row of summary(); track row.label) {
+                    <div class="wz__srow">
+                      <dt>{{ row.label }}</dt>
+                      <dd>{{ row.value }}</dd>
+                    </div>
+                  }
+                </dl>
+              }
+            }
+            @case ('components') {
+              <h2 class="wz__h">{{ s.title }}</h2>
+              <app-components-step
+                (openDialog)="componentDialogOpen.set(true)"
+                (openInnerDialog)="innerDialogOpen.set(true)"
+              />
             }
             @default {
               <h2 class="wz__h">{{ s.title }}</h2>
@@ -76,26 +153,61 @@
       }
     </section>
 
-    <aside class="wz__preview">
-      <div class="wz__plabel">Live description</div>
-      <div class="wz__desc">{{ store.description() || '—' }}</div>
-      <div class="wz__code"><span>Item code</span><span class="wz__muted">on approval</span></div>
-      <div class="wz__meter">
-        <div class="wz__meterhead"><span>Completeness</span><span>{{ store.completeness() }}%</span></div>
-        <div class="wz__bar"><div class="wz__fill" [style.width.%]="store.completeness()"></div></div>
+    <aside class="wz__preview" [class.wz__preview--open]="previewOpen()">
+      <button type="button" class="wz__previewToggle" (click)="previewOpen.set(!previewOpen())">
+        <span class="wz__plabel">Live description</span>
+        <span class="wz__previewToggleRight">
+          <span class="wz__previewPct">{{ store.completeness() }}%</span>
+          <span class="wz__previewChevron">{{ previewOpen() ? '▾' : '▸' }}</span>
+        </span>
+      </button>
+      <div class="wz__previewBody">
+        <div class="wz__desc">{{ liveDescription() || '—' }}</div>
+        <div class="wz__code"><span>Item code</span><span class="wz__muted">{{ liveItemCode() || 'on approval' }}</span></div>
+        <div class="wz__meter">
+          <div class="wz__meterhead"><span>Completeness</span><span>{{ store.completeness() }}%</span></div>
+          <div class="wz__bar"><div class="wz__fill" [style.width.%]="store.completeness()"></div></div>
+        </div>
+        @if (previewErrorMessage()) {
+          <div class="wz__suggestion">
+            <span class="wz__suggestionLabel">Suggestion</span>
+            @if (previewErrorCode()) { <span class="wz__suggestionCode">{{ previewErrorCode() }}</span> }
+            <span class="wz__suggestionText">{{ previewErrorMessage() }}</span>
+          </div>
+        }
+        <div class="wz__note">Duplicates are checked after you submit</div>
       </div>
-      <div class="wz__note">Duplicates are checked after you submit</div>
     </aside>
   </div>
 
-  <footer class="wz__foot">
-    <button type="button" class="wz__btn" (click)="back()">{{ stepIndex() === 0 ? 'Cancel' : 'Back' }}</button>
-    <span class="wz__spacer"></span>
-    <span class="wz__count">Step {{ stepIndex() + 1 }} of {{ steps().length }}</span>
-    @if (currentStep().kind === 'review') {
-      <button type="button" class="wz__btn wz__btn--primary" [disabled]="!allValid()" (click)="submit()">Submit for approval</button>
-    } @else if (currentStep().kind === 'fields') {
-      <button type="button" class="wz__btn wz__btn--primary" [disabled]="!canContinue()" (click)="next()">Continue</button>
-    }
-  </footer>
+  @if (!submitResult()?.autoApproved) {
+    <footer class="wz__foot">
+      <button type="button" class="wz__btn" (click)="back()">{{ stepIndex() === 0 ? 'Cancel' : 'Back' }}</button>
+      <span class="wz__spacer"></span>
+      <span class="wz__count">Step {{ stepIndex() + 1 }} of {{ steps().length }}</span>
+      @if (currentStep().kind === 'review') {
+        <button type="button" class="wz__btn wz__btn--primary" [disabled]="!allValid() || submitting()" (click)="submit()">
+          {{ submitting() ? 'Submitting…' : 'Submit for approval' }}
+        </button>
+      } @else if (currentStep().kind === 'fields' || currentStep().kind === 'components' || currentStep().kind === 'organizations') {
+        <button type="button" class="wz__btn wz__btn--primary" [disabled]="!canContinue()" (click)="next()">Continue</button>
+      }
+    </footer>
+  }
 </div>
+
+@if (componentDialogOpen()) {
+  <app-component-dialog
+    [lockOuterYarnOff]="hideRatioAndOuterYarn()"
+    (add)="onComponentAdd($event)"
+    (cancel)="componentDialogOpen.set(false)"
+  />
+}
+
+@if (innerDialogOpen()) {
+  <app-component-dialog
+    [lockOuterYarnOff]="true"
+    (add)="onInnerYarnAdd($event)"
+    (cancel)="innerDialogOpen.set(false)"
+  />
+}
