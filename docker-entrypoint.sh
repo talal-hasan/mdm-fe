@@ -6,14 +6,26 @@ set -e
 # or any other environment — nothing API-related is baked into the JS bundle.
 #
 # Portainer / devops sets these as the service's environment variables:
-#   API_BASE_URL, KEYCLOAK_URL, KEYCLOAK_REALM, KEYCLOAK_CLIENT_ID, AUTH_ENABLED
+#   API_BASE_URL, KEYCLOAK_URL, KEYCLOAK_REALM, KEYCLOAK_CLIENT_ID, AUTH_ENABLED,
+#   SIMILARITY_API_BASE_URL
+#
+# NOTE on KEYCLOAK_URL: it is used TWICE, for two different purposes —
+#  1. Below, to render nginx's /kc/ proxy_pass target (server-to-server,
+#     nginx -> real Keycloak).
+#  2. It is deliberately NOT written into env.js as an absolute URL anymore.
+#     The browser always calls this app's own origin at /kc/... (relative),
+#     which nginx then proxies to KEYCLOAK_URL. This avoids a direct
+#     browser->Keycloak cross-origin call, which Keycloak's /token endpoint
+#     does not reliably support with CORS headers for the ROPC login flow.
+
+: "${KEYCLOAK_URL:=http://10.111.0.108:9090}"
 
 ENV_FILE=/usr/share/nginx/html/assets/env.js
 
 cat > "$ENV_FILE" <<EOF2
 window.__env = {
-  apiBaseUrl: '${API_BASE_URL:-http://10.111.0.100:27598}',
-  keycloakUrl: '${KEYCLOAK_URL:-https://keycloak-up.octans.ai}',
+  apiBaseUrl: '${API_BASE_URL:-http://10.111.0.108:8081}',
+  keycloakUrl: '/kc',
   keycloakRealm: '${KEYCLOAK_REALM:-mdm}',
   keycloakClientId: '${KEYCLOAK_CLIENT_ID:-mdm-web}',
   authEnabled: '${AUTH_ENABLED:-true}',
@@ -23,5 +35,34 @@ EOF2
 
 echo "Generated $ENV_FILE:"
 cat "$ENV_FILE"
+
+# ── Render nginx config from template — fills in KEYCLOAK_URL as the
+# /kc/ proxy_pass upstream target (see nginx.conf.template for the full
+# explanation of why this proxy exists).
+envsubst '${KEYCLOAK_URL}' < /etc/nginx/nginx.conf.template > /etc/nginx/conf.d/default.conf
+echo "Rendered nginx config with KEYCLOAK_URL=$KEYCLOAK_URL"
+
+# ── Self-signed TLS (stopgap only) ──────────────────────────────────────
+# PKCE (used for Keycloak login) requires a secure context — browsers only
+# expose crypto.subtle on HTTPS or localhost, never on plain HTTP from a raw
+# IP. This generates a throwaway self-signed cert at container startup so
+# HTTPS is available immediately; browsers will show a one-time trust
+# warning until this is replaced by a real cert from existing domain/CA
+# infrastructure (preferred long-term fix — see deployment notes).
+#
+# Set TLS_SAN to whatever IP or hostname this container is actually reached
+# at (must match exactly, or the browser will still reject the cert).
+CERT_DIR=/etc/nginx/tls
+if [ ! -f "$CERT_DIR/server.crt" ]; then
+  mkdir -p "$CERT_DIR"
+  SAN="${TLS_SAN:-10.111.0.100}"
+  openssl req -x509 -nodes -days 825 \
+    -newkey rsa:2048 \
+    -keyout "$CERT_DIR/server.key" \
+    -out "$CERT_DIR/server.crt" \
+    -subj "/CN=$SAN" \
+    -addext "subjectAltName=IP:$SAN" 2>&1 | tail -5
+  echo "Generated self-signed cert for SAN=$SAN"
+fi
 
 exec "$@"

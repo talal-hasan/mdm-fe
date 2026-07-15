@@ -1,8 +1,29 @@
 server {
   listen 80;
+  listen 443 ssl;
   server_name _;
   root /usr/share/nginx/html;
   index index.html;
+
+  ssl_certificate /etc/nginx/tls/server.crt;
+  ssl_certificate_key /etc/nginx/tls/server.key;
+  ssl_protocols TLSv1.2 TLSv1.3;
+
+  # Same-origin proxy to Keycloak — the browser calls THIS host at /kc/*,
+  # nginx forwards server-to-server to the real Keycloak instance. This
+  # exists because Keycloak's /token endpoint doesn't reliably send
+  # Access-Control-Allow-Origin for the ROPC (direct password grant) login
+  # flow, so a direct browser->Keycloak call gets CORS-blocked. Routing
+  # through nginx sidesteps that entirely, same fix as ng serve's dev proxy
+  # locally. ${KEYCLOAK_URL} is substituted from the container's
+  # environment variable at startup — see docker-entrypoint.sh.
+  location /kc/ {
+    proxy_pass ${KEYCLOAK_URL}/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
 
   # Never cache env.js — it's regenerated per-container-start and must
   # always be fetched fresh, or a deploy's config won't take effect.
