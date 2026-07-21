@@ -33,6 +33,15 @@ export interface FieldDef {
   visibleWhen?: (v: FormSnapshot) => boolean;
   derive?: (v: FormSnapshot) => DeriveResult | null;
   allowCreate?: boolean;
+  // hscode control only: hides the Apply/Enter-manually paths, leaving only
+  // Browse all codes. Set where there's no rule engine wired up to auto-match
+  // (currently Apparel).
+  browseOnly?: boolean;
+  // For select/typeahead fields backed by a lov: once that lov's options
+  // load, if the field is still empty, auto-selects the option whose value
+  // matches this. Unlike `derive`, this doesn't lock the field — the user
+  // can still change it afterward.
+  defaultValue?: string;
 }
 
 export interface StepDef {
@@ -83,3 +92,13 @@ export interface ComponentRow {
 }
 
 export type SourceMode = 'new' | 'existing' | 'copy';
+
+// Apparel attribute groups (the "UGG" column from the yarn/apparel field
+// mapping sheet) served by /datatex/yarn/lookups/search, itemTypeCode-scoped.
+// Shared between lov.ts (routing the fetch) and wizard-store.ts (attaching
+// itemTypeCode as a param) so neither has to import the other's concerns.
+export const APPAREL_ATTRIBUTE_UGG_KEYS = new Set([
+  'YCS', 'YCT', 'BLC', 'BCP', 'SPM', 'SPP', 'SPS', 'SCL',
+  'YCF', 'LUS', 'SPF', 'FCL', 'YRC', 'HCL', 'SPE', 'ECL', 'COMP',
+  'YARNSYS', 'PLANT',
+]);

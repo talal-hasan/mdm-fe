@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Permission } from '../auth/permission';
+import { SourceContext, SOURCES } from '../auth/source-context';
 
 interface NavItem {
   label: string;
@@ -16,6 +17,8 @@ interface NavItem {
 })
 export class Shell {
   protected perms = inject(Permission);
+  protected sourceCtx = inject(SourceContext);
+  protected readonly sources = SOURCES;
 
   protected readonly pageSize = 3;
   protected page = signal(0);

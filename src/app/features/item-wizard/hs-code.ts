@@ -1,12 +1,14 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { FormSnapshot } from './wizard.types';
+import { ApiError } from './api-error';
+import { CompositionRow, FormSnapshot } from './wizard.types';
 
 export interface HsSuggestResponse {
   hsCode: string | null;
   descriptions: string[];
+  reason?: string;
 }
 export interface HsListResponse {
   codes: string[];
@@ -31,6 +33,36 @@ interface ApiHsCodeResponse {
   status: string;
 }
 
+interface ApiHsMatchSelected {
+  hsCode: string;
+  hsCodeDescp?: string; // yes, both spellings come back from the API — see hsCodeDesc below
+  mainHead?: string;
+  hscodeType?: string;
+  hsCodeDesc?: string;
+}
+
+interface ApiHsMatchCandidate {
+  ruleOid: number;
+  hsCode: string;
+  hsCodeDesc: string;
+  yarnGroup: string;
+  fiberType: string;
+  expression: string;
+}
+
+interface ApiHsMatchResponse {
+  status: string;
+  code: number;
+  message: string;
+  data: {
+    selected: ApiHsMatchSelected | null;
+    matches: ApiHsMatchCandidate[];
+    matched: boolean;
+    reason?: string;
+  } | null;
+  error: { errorCode: string; detail: string; fieldErrors?: Record<string, string> } | null;
+}
+
 const MAX_PAGES = 40;
 const PAGE_SIZE = 100;
 
@@ -46,20 +78,62 @@ export class HsCode {
   private cache: Map<string, string[]> | null = null;
 
   /**
-   * PRODUCTION: no dedicated "suggest" endpoint has been provided yet — this
-   * stays mocked until one exists. Swap for a real POST /hs-code/suggest call
-   * against environment.apiBaseUrl once available.
+   * Evaluates the yarn rule engine (POST /hs-codes/match) against the
+   * current form. content/cottonContentRatio are the '/'  and ':' joined
+   * summaries the rule engine expects; content1-5/composition1-5 are the
+   * same rows broken out individually, per the endpoint's documented
+   * "content1 through content5 and composition through composition5"
+   * variable convention.
    */
-  async suggest(selections: FormSnapshot): Promise<HsSuggestResponse> {
-    await delay();
-    void selections;
-    return {
-      hsCode: '5205.23.00',
-      descriptions: [
-        'Cotton yarn, single, combed, 192.31 to 232.56 decitex',
-        'Cotton yarn, single, combed, not put up for retail sale',
-      ],
+  async suggest(selections: FormSnapshot, itemDescription?: string): Promise<HsSuggestResponse> {
+    const rows = (selections['content'] as CompositionRow[] | undefined) ?? [];
+    const num = (v: unknown): number | undefined => {
+      if (v == null || v === '') return undefined;
+      const n = Number(v);
+      return Number.isNaN(n) ? undefined : n;
     };
+    const str = (v: unknown): string | undefined => (v != null && v !== '' ? String(v) : undefined);
+
+    const body: Record<string, unknown> = {
+      yarnGroup: str(selections['group']),
+      count: num(selections['count']),
+      processingMethod: str(selections['process']),
+      content: rows.map((r) => r.label).join('/') || undefined,
+      cottonContentRatio: rows.map((r) => String(r.ratio ?? 0)).join(':') || undefined,
+      content1: rows[0]?.label,
+      content2: rows[1]?.label,
+      content3: rows[2]?.label,
+      content4: rows[3]?.label,
+      content5: rows[4]?.label,
+      composition1: rows[0]?.ratio,
+      composition2: rows[1]?.ratio,
+      composition3: rows[2]?.ratio,
+      composition4: rows[3]?.ratio,
+      composition5: rows[4]?.ratio,
+      itemDescription,
+    };
+
+    let res: ApiHsMatchResponse;
+    try {
+      res = await firstValueFrom(
+        this.http.post<ApiHsMatchResponse>(`${environment.apiBaseUrl}/mdm/api/v1/core/hs-codes/match`, body),
+      );
+    } catch (err) {
+      if (err instanceof HttpErrorResponse && err.error) {
+        const b = err.error as Partial<ApiHsMatchResponse>;
+        throw new ApiError(b.message ?? err.message, b.error ?? null);
+      }
+      throw err;
+    }
+    if (res.status !== 'SUCCESS') {
+      throw new ApiError(res.message, res.error);
+    }
+
+    const selected = res.data?.selected;
+    if (!selected?.hsCode) return { hsCode: null, descriptions: [], reason: res.data?.reason };
+
+    const desc = selected.hsCodeDescp || selected.hsCodeDesc;
+    return { hsCode: selected.hsCode, descriptions: desc ? [desc] : [] };
   }
 
   async list(): Promise<HsListResponse> {
@@ -95,8 +169,4 @@ export class HsCode {
     }
     this.cache = map;
   }
-}
-
-function delay(): Promise<void> {
-  return new Promise((r) => setTimeout(r, 250));
 }

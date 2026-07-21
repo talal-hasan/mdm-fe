@@ -1,6 +1,6 @@
 import { Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { CdkConnectedOverlay, CdkOverlayOrigin } from '@angular/cdk/overlay';
-import { Lov } from '../lov';
+import { Lov, paramsEqual } from '../lov';
 import { WizardStore } from '../wizard-store';
 import { CompositionRow, FieldDef, LovOption } from '../wizard.types';
 
@@ -37,7 +37,7 @@ const MAX_CONTENT_ITEMS = 5;
           [placeholder]="'Add ' + field().label.toLowerCase() + '…'"
           (focus)="focused.set(true)"
           (blur)="closeSoon()"
-          (input)="search.set(asInput($event).value)"
+          (input)="onSearchInput(asInput($event).value)"
         />
 
         <ng-template
@@ -77,8 +77,11 @@ export class CompositionField {
 
   protected readonly Math = Math;
   protected readonly maxItems = MAX_CONTENT_ITEMS;
-  protected search = signal('');
+  protected search = signal(''); // bound to the input's value — updates on every keystroke
+  protected querySearch = signal(''); // debounced — this is what triggers the LOV fetch
   protected focused = signal(false);
+
+  private searchTimer?: ReturnType<typeof setTimeout>;
 
   private trigger = viewChild<ElementRef<HTMLInputElement>>('trigger');
 
@@ -94,9 +97,17 @@ export class CompositionField {
 
   private options = this.lov.options(
     computed(() => this.field().lov?.key),
-    computed(() => ({})),
-    this.search,
+    computed(() => this.store.lovParams(this.field()), { equal: paramsEqual }),
+    this.querySearch,
   );
+
+  // 300ms after typing stops before the LOV actually re-fetches. `search`
+  // itself updates immediately so the input never looks laggy.
+  protected onSearchInput(value: string): void {
+    this.search.set(value);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.querySearch.set(value), 300);
+  }
 
   protected rows = computed<CompositionRow[]>(() => (this.store.value(this.field().key) as CompositionRow[]) ?? []);
   protected single = computed(() => this.rows().length === 1);
@@ -118,7 +129,9 @@ export class CompositionField {
   protected add(o: LovOption): void {
     if (this.atLimit()) return; // guard: max items enforced even if a stray click slips through
     this.commit([...this.rows(), { value: o.value, label: o.label, ratio: 0, code: o.code }]);
+    clearTimeout(this.searchTimer);
     this.search.set('');
+    this.querySearch.set('');
   }
 
   protected remove(value: string): void {

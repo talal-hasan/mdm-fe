@@ -28,8 +28,8 @@ export const ECRU_CONFIG: YarnTypeConfig = {
   steps: [
     { id: 'classification', title: 'Classification' },
     { id: 'content', title: 'Content' },
-    { id: 'hscode', title: 'HS Code' },
     { id: 'attributes', title: 'Attributes' },
+    { id: 'hscode', title: 'HS Code' },
   ],
   describe,
   fields: [

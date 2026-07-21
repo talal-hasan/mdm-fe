@@ -4,6 +4,7 @@ import { RequestedItemsStore } from './requested-items.store';
 import { ItemDetailPanel } from '../item-detail-panel/item-detail-panel';
 import { Inventory } from '../inventory/inventory';
 import { Permission } from '../../core/auth/permission';
+import { SourceContext } from '../../core/auth/source-context';
 import { Similarity, SimilarityResult, SIMILARITY_AUTO_APPROVE_THRESHOLD } from './similarity';
 import { Item } from '../inventory/inventory.types';
 
@@ -19,6 +20,7 @@ type WorkflowKind = 'submit' | 'approve' | 'reject';
 export class RequestedItems {
   protected store = inject(RequestedItemsStore);
   protected perms = inject(Permission);
+  protected sourceCtx = inject(SourceContext);
   private inventory = inject(Inventory);
   private similarityApi = inject(Similarity);
 

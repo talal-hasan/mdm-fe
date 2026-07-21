@@ -6,14 +6,16 @@
 
   <!-- Explains the auto-approve threshold so reviewers know why an item
        landed here at all, and what happens on approve/reject. -->
-  <div class="rq__explainer">
-    <span class="rq__explainerIcon">ⓘ</span>
-    <span>
-      Items with a top similarity match under <strong>{{ threshold }}%</strong> are auto-approved and synced to ERP
-      immediately. Items at <strong>{{ threshold }}%</strong> or above land here for manual review — check the
-      similarity report, then approve or reject.
-    </span>
-  </div>
+  @if (sourceCtx.active() !== 'datatex-apparel') {
+    <div class="rq__explainer">
+      <span class="rq__explainerIcon">ⓘ</span>
+      <span>
+        Items with a top similarity match under <strong>{{ threshold }}%</strong> are auto-approved and synced to ERP
+        immediately. Items at <strong>{{ threshold }}%</strong> or above land here for manual review — check the
+        similarity report, then approve or reject.
+      </span>
+    </div>
+  }
 
   @if (notice()) {
     <div class="rq__banner rq__banner--success">{{ notice() }}</div>
@@ -40,7 +42,9 @@
           <span class="rq__c"><span class="rq__stage">{{ it.itemStage }}</span></span>
           <span class="rq__c">{{ it.modified ?? '—' }}</span>
           <span class="rq__c rq__c--actions">
-            <button type="button" class="rq__action rq__action--ghost" (click)="openSimilarity(it)">Similarity</button>
+            @if (sourceCtx.active() !== 'datatex-apparel') {
+              <button type="button" class="rq__action rq__action--ghost" (click)="openSimilarity(it)">Similarity</button>
+            }
             @if (canSubmitRow(it)) {
               <button type="button" class="rq__action" (click)="openWorkflow(it, 'submit')">Submit</button>
             }

@@ -2,18 +2,31 @@ import { Injectable, computed, inject, signal, afterNextRender } from '@angular/
 import { Inventory } from '../inventory/inventory';
 import { Item, ItemFilters, ItemListQuery } from '../inventory/inventory.types';
 import { ApiError, InventoryApproval, WorkflowActionBody } from './similarity';
+import { SourceContext } from '../../core/auth/source-context';
 
-// Requested Items now shows everything NOT yet finally approved — Draft,
-// In review, and Rejected (so a rejected item can be corrected and
-// resubmitted, same as the Master Data staging workflow). Only the final
-// APPROVED state leaves this list.
+// Oracle: shows everything NOT yet finally approved — Draft, In review, and
+// Rejected (so a rejected item can be corrected and resubmitted, same as
+// the Master Data staging workflow). Only the final APPROVED state leaves
+// this list.
 const APPROVED_STAGE = 'APPROVED';
+
+// Datatex Apparel: same idea as Oracle — Draft/InProcess/Rejected all stay
+// here; only the two "final" stages (manual approval and the auto-approve
+// path) leave for Inventory.
+const DATATEX_FINAL_STAGES = ['APPROVED', 'AUTOAPPROVED'];
 
 @Injectable()
 export class RequestedItemsStore {
   private readonly api = inject(Inventory);
   private readonly approvalApi = inject(InventoryApproval);
+  private readonly sourceCtx = inject(SourceContext);
   readonly actionPending = signal<number | null>(null);
+
+  private get stageOpts(): { excludeStages?: string[]; requireStages?: string[] } {
+    return this.sourceCtx.active() === 'datatex-apparel'
+      ? { excludeStages: DATATEX_FINAL_STAGES }
+      : { excludeStages: [APPROVED_STAGE] };
+  }
 
   readonly query = signal<ItemListQuery>({
     filters: {},
@@ -36,7 +49,7 @@ export class RequestedItemsStore {
     this.loading.set(true);
     const q = { ...this.query(), pageNumber: 0 };
     this.query.set(q);
-    const res = await this.api.list(q, { excludeStage: APPROVED_STAGE });
+    const res = await this.api.list(q, this.stageOpts);
     this.items.set(res.items);
     this.total.set(res.totalElements);
     this.hasMore.set(!res.last);
@@ -49,7 +62,7 @@ export class RequestedItemsStore {
     const nextPage = this.query().pageNumber + 1;
     const q = { ...this.query(), pageNumber: nextPage };
     this.query.set(q);
-    const res = await this.api.list(q, { excludeStage: APPROVED_STAGE });
+    const res = await this.api.list(q, this.stageOpts);
     this.items.update((c) => [...c, ...res.items]);
     this.hasMore.set(!res.last);
     this.loading.set(false);

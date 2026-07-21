@@ -11,6 +11,15 @@ export const authGuard: CanActivateFn = (route, state) => {
   const router = inject(Router);
   const perms = inject(Permission);
 
+  console.log('[authGuard]', {
+  url: state.url,
+  isAuthenticated: auth.isAuthenticated(),
+  authRoles: auth.roles(),
+  permsRoles: perms.roles(),
+  required: route.data['roles'] ?? [],
+  canAny: perms.canAny(route.data['roles'] ?? []),
+});
+
   if (!auth.isAuthenticated()) {
     return router.createUrlTree(['/login'], { queryParams: { redirect: state.url } });
   }

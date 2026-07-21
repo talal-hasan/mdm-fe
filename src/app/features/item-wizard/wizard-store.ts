@@ -1,5 +1,5 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { ComponentRow, CompositionRow, DeriveResult, FieldDef, FormSnapshot, LovOption, YarnTypeConfig } from './wizard.types';
+import { ComponentRow, CompositionRow, DeriveResult, FieldDef, FormSnapshot, LovOption, YarnTypeConfig, APPAREL_ATTRIBUTE_UGG_KEYS } from './wizard.types';
 
 @Injectable()
 export class WizardStore {
@@ -116,6 +116,13 @@ export class WizardStore {
     if (field.lov.key === 'process') {
       const formType = this.config()?.id;
       if (formType) params['formType'] = formType;
+    }
+
+    // Apparel UGG-keyed attribute fields (YCS/YCT/BLC/...) are scoped by
+    // itemTypeCode (DSY/FIL/MLY/RSY/SPX) — config.id doubles as that code.
+    if (APPAREL_ATTRIBUTE_UGG_KEYS.has(field.lov.key)) {
+      const itemTypeCode = this.config()?.id;
+      if (itemTypeCode) params['itemTypeCode'] = itemTypeCode;
     }
 
     return params;

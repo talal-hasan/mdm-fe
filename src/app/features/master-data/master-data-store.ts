@@ -1,11 +1,16 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { entityByKey, MASTER_DATA, MdEntity } from './master-data.config';
+import { SourceContext } from '../../core/auth/source-context';
+import { datatexEntity, entityByKey, MASTER_DATA, MdEntity } from './master-data.config';
+import { DatatexUggCodeTypes } from './datatex-ugg-code-types';
+import { Lov } from '../item-wizard/lov';
 import {
   ApiError,
   CreateStagingLovBody,
+  DatatexCreateStagingLovBody,
+  DatatexUpdateStagingLovBody,
   UpdateStagingLovBody,
   LovSegment,
   LovStage,
@@ -45,8 +50,22 @@ const PAGE_SIZE = 200;
 export class MasterDataStore {
   private readonly http = inject(HttpClient);
   private readonly staging = inject(StagingLov);
+  private readonly sourceCtx = inject(SourceContext);
+  private readonly uggTypes = inject(DatatexUggCodeTypes);
+  private readonly lov = inject(Lov);
 
-  readonly entities = MASTER_DATA;
+  private get isDatatex(): boolean {
+    return this.sourceCtx.active() === 'datatex-apparel';
+  }
+
+  private datatexEntities = signal<MdEntity[]>([]);
+
+  readonly entities = computed(() => (this.isDatatex ? this.datatexEntities() : MASTER_DATA));
+
+  private entityFor(key: string): MdEntity | undefined {
+    return this.isDatatex ? this.datatexEntities().find((e) => e.key === key) : entityByKey(key);
+  }
+
   readonly segments = signal<LovSegment[]>([]);
   readonly yarnGroups = signal<YarnGroupOption[]>([]);
 
@@ -67,6 +86,7 @@ export class MasterDataStore {
   }
 
   segmentNoFor(entity: MdEntity): number | undefined {
+    if (entity.uggCode) return undefined; // Datatex — no numeric segment concept
     return this.segments().find((s) => s.segmentName === entity.segmentName)?.segmentNo;
   }
 
@@ -89,10 +109,19 @@ export class MasterDataStore {
     this.loading.set(true);
     this.loadError.set(null);
     try {
-      const [segments, groups] = await Promise.all([this.staging.listSegments(), this.fetchYarnGroups()]);
-      this.segments.set(segments);
-      this.yarnGroups.set(groups);
-      await Promise.all(MASTER_DATA.map((e) => this.reloadEntity(e.key)));
+      if (this.isDatatex) {
+        // Datatex has no segments/yarn-groups concept — fetch the live UGG
+        // code list, build one entity per code, then load each.
+        const codes = await this.uggTypes.list();
+        const entities = codes.map((c) => datatexEntity(c.code, c.description));
+        this.datatexEntities.set(entities);
+        await Promise.all(entities.map((e) => this.reloadEntity(e.key)));
+      } else {
+        const [segments, groups] = await Promise.all([this.staging.listSegments(), this.fetchYarnGroups()]);
+        this.segments.set(segments);
+        this.yarnGroups.set(groups);
+        await Promise.all(MASTER_DATA.map((e) => this.reloadEntity(e.key)));
+      }
     } catch (err) {
       this.loadError.set(this.messageFor(err));
     } finally {
@@ -101,11 +130,36 @@ export class MasterDataStore {
   }
 
   async reloadEntity(key: string): Promise<void> {
-    const entity = entityByKey(key);
+    const entity = this.entityFor(key);
     if (!entity) return;
 
+    if (entity.uggCode) {
+      // Datatex: "confirmed" is the same master-data lookup values shown
+      // in the item wizard's form fields (uggCode-scoped, no itemTypeCode
+      // filter — every value for this code regardless of item type),
+      // rather than the staging workflow table filtered by stage.
+      try {
+        const approved = await this.lov.listByUggCode(entity.uggCode);
+        this.approvedEntries.update((m) => ({
+          ...m,
+          [key]: approved.map((o) => ({ value: o.value, label: o.label, code: o.code ?? o.value })),
+        }));
+      } catch (err) {
+        this.loadError.set(this.messageFor(err));
+      }
+
+      try {
+        const stage = this.stageFilter();
+        const pending = await this.staging.list(entity.uggCode, stage ? { stage } : {});
+        this.pendingEntries.update((m) => ({ ...m, [key]: pending }));
+      } catch (err) {
+        this.loadError.set(this.messageFor(err));
+      }
+      return;
+    }
+
     try {
-      const approved = await this.fetchLovBrowse(entity.lovType);
+      const approved = await this.fetchLovBrowse(entity.lovType!);
       this.approvedEntries.update((m) => ({ ...m, [key]: approved }));
     } catch (err) {
       this.loadError.set(this.messageFor(err));
@@ -132,10 +186,30 @@ export class MasterDataStore {
     }
   }
 
+  async createDatatex(entity: MdEntity, body: DatatexCreateStagingLovBody): Promise<{ ok: boolean; error?: string }> {
+    try {
+      await this.staging.createDatatex(body);
+      await this.reloadEntity(entity.key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: this.messageFor(err) };
+    }
+  }
+
   /** Only valid while the target row is DRAFT or REJECT. */
   async update(entity: MdEntity, oid: number, body: UpdateStagingLovBody): Promise<{ ok: boolean; error?: string }> {
     try {
       await this.staging.update(oid, body);
+      await this.reloadEntity(entity.key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: this.messageFor(err) };
+    }
+  }
+
+  async updateDatatex(entity: MdEntity, oid: number, body: DatatexUpdateStagingLovBody): Promise<{ ok: boolean; error?: string }> {
+    try {
+      await this.staging.updateDatatex(oid, body);
       await this.reloadEntity(entity.key);
       return { ok: true };
     } catch (err) {

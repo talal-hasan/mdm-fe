@@ -2,7 +2,28 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, Signal, inject, resource } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { LovOption } from './wizard.types';
+import { APPAREL_ATTRIBUTE_UGG_KEYS, LovOption } from './wizard.types';
+
+// store.lovParams() returns a fresh object literal on every call, even when
+// its actual contents haven't changed (it's derived from store.effective(),
+// which changes on every keystroke anywhere in the form). Without a value
+// based equality check, computed()'s default Object.is comparison treats
+// every recompute as "changed" and resource() re-fires its loader on every
+// unrelated field edit — causing constant refetch races where a just-picked
+// value in field A gets stomped by a stale in-flight response, or flickers
+// blank until the next fetch resolves. Used as the `equal` option on the
+// params computed in both dynamic-field.ts and composition-field.ts.
+export function paramsEqual(
+  a: Record<string, string> | undefined,
+  b: Record<string, string> | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const ak = Object.keys(a);
+  const bk = Object.keys(b);
+  if (ak.length !== bk.length) return false;
+  return ak.every((k) => a[k] === b[k]);
+}
 
 // LOV types on the generic /mdm/api/v1/core/lovs endpoint — fully browsable
 // (paginated internally via fetchAllPages, not search-gated)
@@ -27,7 +48,16 @@ const ITEM_ATTRIBUTE_TYPES: Record<string, string> = {
 // Minimum search length before fetching — only for LOVs too large to browse in full
 const SEARCH_MIN_CHARS: Record<string, number> = {
   shade: 2,
+  BCP: 2,  // Blend Composition % — large lookup set, browsing in full was slow
+  SCL: 2,  // Colour for Spun
+  FCL: 2,  // Colour for Filament
+  HCL: 2,  // Colour for Heather
+  ECL: 2,  // Colour for Elastane
 };
+
+// Apparel attribute groups (the "UGG" column) — live via
+// /datatex/yarn/lookups/search, itemTypeCode+uggCode scoped. Set shared with
+// wizard-store.ts (see APPAREL_ATTRIBUTE_UGG_KEYS there for why).
 
 // Safety cap on how many pages fetchAllPages will walk, in case a "last"
 // flag is ever wrong or a field unexpectedly has far more records than expected
@@ -84,6 +114,29 @@ interface ApiFiberItem {
   oid: number;
 }
 
+interface ApiDatatexLookupItem {
+  oid: number;
+  description: string;
+  lookupCode: string;
+  itemTypeCode: string;
+  uggCode: string;
+  position: number;
+  fieldType: string;
+}
+
+interface ApiDatatexLookupResponse {
+  code: number;
+  data: {
+    content: ApiDatatexLookupItem[];
+    last: boolean;
+    totalElements: number;
+    totalPages: number;
+  };
+  message: string;
+  status: string;
+  timestamp: string;
+}
+
 interface ApiBuyerItem {
   employeeCode: string;
   name: string;
@@ -136,6 +189,7 @@ export class Lov {
         if (req.lovKey === 'shade') return this.fetchShade(req);
         if (ITEM_ATTRIBUTE_TYPES[req.lovKey]) return this.fetchItemAttribute(req);
         if (LIVE_LOV_KEYS.has(req.lovKey)) return this.fetchLovsEndpoint(req);
+        if (APPAREL_ATTRIBUTE_UGG_KEYS.has(req.lovKey)) return this.fetchApparelAttribute(req);
         return this.fetchMock(req);
       },
     });
@@ -312,6 +366,96 @@ export class Lov {
       opts = opts.filter((o) => o.label.toLowerCase().includes(q));
     }
     return opts;
+  }
+
+  // ── /mdm/api/v1/core/datatex/yarn/lookups/search (Apparel UGG-keyed fields) ──
+  // itemTypeCode comes from wizard-store's lovParams (config.id — see
+  // APPAREL_ATTRIBUTE_UGG_KEYS). description is shown in the dropdown and
+  // also doubles as the stored value; oid is the id the create/save API
+  // needs, carried as LovOption.code same as every other LOV here.
+  // Cap on how many matches a single search-driven dropdown query fetches.
+  // These fields are search-gated (SEARCH_MIN_CHARS) specifically because
+  // their full lookup sets are large — paginating through everything on
+  // every keystroke (even debounced) defeats the point of gating them.
+  private readonly SEARCH_PAGE_SIZE = 30;
+
+  private async fetchApparelAttribute(req: LovRequest): Promise<LovOption[]> {
+    const itemTypeCode = req.params['itemTypeCode'];
+    if (!itemTypeCode) return [];
+
+    const searchCriteria = req.q ? [{ field: 'description', operation: 'like', value: req.q }] : [];
+
+    if (req.q) {
+      const body = {
+        itemTypeCode,
+        uggCode: req.lovKey,
+        searchRequest: { searchCriteria, dataOperation: 'and', dataCompare: 'caseInsensitive' },
+        sortBy: 'position',
+        sortDirection: 'asc',
+        pageNumber: 0,
+        pageSize: this.SEARCH_PAGE_SIZE,
+      };
+      const res = await firstValueFrom(
+        this.http.post<ApiDatatexLookupResponse>(
+          `${environment.apiBaseUrl}/mdm/api/v1/core/datatex/yarn/lookups/search`,
+          body,
+        ),
+      );
+      return (res.data?.content ?? []).map((i) => ({ value: i.description, label: i.description, code: String(i.oid) }));
+    }
+
+    // No search term (field not yet gated, or a non-search caller) — browse
+    // the full set, same as every other "browse all" LOV in this file.
+    const items = await this.fetchAllPages<ApiDatatexLookupItem>(async (pageNumber) => {
+      const body = {
+        itemTypeCode,
+        uggCode: req.lovKey,
+        searchRequest: { searchCriteria, dataOperation: 'and', dataCompare: 'caseInsensitive' },
+        sortBy: 'position',
+        sortDirection: 'asc',
+        pageNumber,
+        pageSize: PAGE_SIZE,
+      };
+      const res = await firstValueFrom(
+        this.http.post<ApiDatatexLookupResponse>(
+          `${environment.apiBaseUrl}/mdm/api/v1/core/datatex/yarn/lookups/search`,
+          body,
+        ),
+      );
+      return { content: res.data?.content ?? [], last: res.data?.last ?? true };
+    });
+
+    return items.map((i) => ({ value: i.description, label: i.description, code: String(i.oid) }));
+  }
+
+  /**
+   * Browses ALL values for a UGG code, with no itemTypeCode scoping — used
+   * by Master Data's read-only "confirmed" list, which shows every value
+   * for that code regardless of which item type it's used on. The
+   * lookups/search endpoint's itemTypeCode param is documented as optional
+   * (unlike its use in fetchApparelAttribute above, which always scopes to
+   * one item type for form fields).
+   */
+  async listByUggCode(uggCode: string): Promise<LovOption[]> {
+    const items = await this.fetchAllPages<ApiDatatexLookupItem>(async (pageNumber) => {
+      const body = {
+        uggCode,
+        searchRequest: { searchCriteria: [], dataOperation: 'and', dataCompare: 'caseInsensitive' },
+        sortBy: 'position',
+        sortDirection: 'asc',
+        pageNumber,
+        pageSize: PAGE_SIZE,
+      };
+      const res = await firstValueFrom(
+        this.http.post<ApiDatatexLookupResponse>(
+          `${environment.apiBaseUrl}/mdm/api/v1/core/datatex/yarn/lookups/search`,
+          body,
+        ),
+      );
+      return { content: res.data?.content ?? [], last: res.data?.last ?? true };
+    });
+
+    return items.map((i) => ({ value: i.description, label: i.description, code: String(i.oid) }));
   }
 
   // ── /mdm/api/v1/core/fibers (Content, in the composition field) ────────

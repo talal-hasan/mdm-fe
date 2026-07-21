@@ -38,6 +38,17 @@ export interface CreateItemRequest {
   employeeCode?: string;
   employeeName?: string;
   comments?: string;
+  // STOPGAP (Apparel): the real Apparel create DTO doesn't exist yet, so
+  // Apparel submits reuse this same shape/endpoint. Fields that map 1:1
+  // (organizationOids, fibers, hsCode/hsCodeDesc, uom, employeeCode/Name)
+  // are set normally above; everything UGG-keyed (attributes) and the
+  // Specialized/Additional Info values that have no equivalent field here
+  // ride along in this bag instead. Replace with a proper typed DTO once
+  // the Apparel create endpoint is confirmed.
+  segment?: string;
+  itemTypeCode?: string;
+  uomSecondary?: string;
+  attributes?: Record<string, unknown>;
 }
 
 export interface SimilarityMatch {

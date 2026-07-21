@@ -87,6 +87,17 @@
   }
 }
 
+.hs__noMatch {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #92400e;
+  background: rgba(217, 119, 6, 0.08);
+  border: 1px solid rgba(217, 119, 6, 0.25);
+  border-radius: var(--mdm-radius-sm);
+}
+
 .hs__links {
   display: flex;
   gap: 16px;

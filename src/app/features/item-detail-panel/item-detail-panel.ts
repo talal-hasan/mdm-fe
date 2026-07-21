@@ -1,15 +1,16 @@
 import { Component, computed, inject, input, output, resource, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Inventory } from '../inventory/inventory';
 import { ItemDetail } from '../inventory/inventory.types';
+import { InventoryApproval, HistoryEntry } from '../requested-items/similarity';
 
-type Tab = 'overview' | 'attributes' | 'organizations' | 'subassemblies' | 'audit';
+type Tab = 'overview' | 'attributes' | 'organizations' | 'subassemblies' | 'audit' | 'history';
 
 interface KV { label: string; value: string }
 
 @Component({
   selector: 'app-item-detail-panel',
-  imports: [DecimalPipe],
+  imports: [DatePipe, DecimalPipe],
   styleUrl: './item-detail-panel.scss',
   template: `
     <div class="dp__backdrop" (click)="close.emit()">
@@ -42,6 +43,9 @@ interface KV { label: string; value: string }
               <button type="button" class="dp__tab" [class.is-on]="tab() === 'subassemblies'" (click)="tab.set('subassemblies')">Sub-assemblies</button>
             }
             <button type="button" class="dp__tab" [class.is-on]="tab() === 'audit'" (click)="tab.set('audit')">Audit</button>
+            @if (hasHistory()) {
+              <button type="button" class="dp__tab" [class.is-on]="tab() === 'history'" (click)="tab.set('history')">History</button>
+            }
           </nav>
 
           <div class="dp__body">
@@ -105,6 +109,33 @@ interface KV { label: string; value: string }
                   }
                 </dl>
               }
+              @case ('history') {
+                @if (historyLoading()) {
+                  <p class="dp__empty">Loading history…</p>
+                } @else if (historyError()) {
+                  <p class="dp__empty">{{ historyError() }}</p>
+                } @else if (!historyEntries().length) {
+                  <p class="dp__empty">No history recorded yet.</p>
+                } @else {
+                  <ol class="dp__history">
+                    @for (entry of historyEntries(); track entry.oid) {
+                      <li class="dp__historyItem">
+                        <div class="dp__historyHead">
+                          <span class="dp__historyAction">{{ entry.actionType }}</span>
+                          <span class="dp__historyWhen">{{ entry.performedAt | date: 'medium' }}</span>
+                        </div>
+                        <p class="dp__historyWho">{{ entry.employeeName ?? entry.employeeCode ?? 'Unknown' }}</p>
+                        @if (entry.fromStage && entry.fromStage !== entry.toStage) {
+                          <p class="dp__historyTransition">{{ entry.fromStage }} &#8594; {{ entry.toStage }}</p>
+                        }
+                        @if (entry.comments) {
+                          <p class="dp__historyComments">&quot;{{ entry.comments }}&quot;</p>
+                        }
+                      </li>
+                    }
+                  </ol>
+                }
+              }
             }
           </div>
         }
@@ -117,7 +148,9 @@ export class ItemDetailPanel {
   close = output<void>();
 
   private inventory = inject(Inventory);
+  private approvalApi = inject(InventoryApproval);
   protected tab = signal<Tab>('overview');
+  protected hasHistory = computed(() => this.approvalApi.hasHistory);
 
   private detailRes = resource<ItemDetail | null, number>({
     params: () => this.oid(),
@@ -125,6 +158,18 @@ export class ItemDetailPanel {
   });
   protected detail = computed(() => this.detailRes.value() ?? null);
   protected loading = computed(() => this.detailRes.isLoading());
+
+  private historyRes = resource<HistoryEntry[], number | null>({
+    params: () => (this.hasHistory() ? this.oid() : null),
+    loader: async ({ params }) => {
+      if (params == null) return [];
+      const entries = await this.approvalApi.history(params);
+      return [...entries].sort((a, b) => b.performedAt.localeCompare(a.performedAt));
+    },
+  });
+  protected historyEntries = computed(() => this.historyRes.value() ?? []);
+  protected historyLoading = computed(() => this.historyRes.isLoading());
+  protected historyError = computed(() => (this.historyRes.error() ? 'Could not load history for this item.' : null));
 
   protected stageClass(stage: string): string {
     const s = stage?.toUpperCase();

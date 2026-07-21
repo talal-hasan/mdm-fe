@@ -1,12 +1,21 @@
 import { Injectable, computed, inject, signal, afterNextRender } from '@angular/core';
 import { Inventory } from './inventory';
 import { Item, ItemFilters, ItemListQuery } from './inventory.types';
+import { SourceContext } from '../../core/auth/source-context';
 
 const DRAFT_STAGE = 'DRAFT';
+const DATATEX_FINAL_STAGES = ['APPROVED', 'AUTOAPPROVED'];
 
 @Injectable()
 export class InventoryListStore {
   private readonly api = inject(Inventory);
+  private readonly sourceCtx = inject(SourceContext);
+
+  private get stageOpts(): { excludeStages?: string[]; requireStages?: string[] } {
+    return this.sourceCtx.active() === 'datatex-apparel'
+      ? { requireStages: DATATEX_FINAL_STAGES }
+      : { excludeStages: [DRAFT_STAGE] };
+  }
 
   readonly query = signal<ItemListQuery>({
     filters: {},
@@ -29,7 +38,7 @@ export class InventoryListStore {
     this.loading.set(true);
     const q = { ...this.query(), pageNumber: 0 };
     this.query.set(q);
-    const res = await this.api.list(q, { excludeStage: DRAFT_STAGE });
+    const res = await this.api.list(q, this.stageOpts);
     this.items.set(res.items);
     this.total.set(res.totalElements);
     this.hasMore.set(!res.last);
@@ -42,7 +51,7 @@ export class InventoryListStore {
     const nextPage = this.query().pageNumber + 1;
     const q = { ...this.query(), pageNumber: nextPage };
     this.query.set(q);
-    const res = await this.api.list(q, { excludeStage: DRAFT_STAGE });
+    const res = await this.api.list(q, this.stageOpts);
     this.items.update((c) => [...c, ...res.items]);
     this.hasMore.set(!res.last);
     this.loading.set(false);

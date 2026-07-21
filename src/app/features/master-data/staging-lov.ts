@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { SourceContext } from '../../core/auth/source-context';
 
 export interface ApiErrorDetail {
   errorCode: string;
@@ -63,6 +64,11 @@ export interface StagingLovItem {
   lastModifiedByEmployeeName: string | null;
   createdAt: string | null; // raw ISO — format for display where needed
   updatedAt: string | null;
+  // Datatex Apparel only — LovWorkflowDto is a shared response DTO covering
+  // both Oracle (segmentNo/segmentName) and Datatex (uggCode/companyCode).
+  uggCode?: string;
+  companyCode?: string;
+  erpSourceName?: string;
 }
 
 export interface CreateStagingLovBody {
@@ -94,6 +100,28 @@ export interface WorkflowActionBody {
   comments?: string;
 }
 
+// Datatex's LOV model is simpler than Oracle's — no parent-ref, no
+// yarn-group links, just a UGG-scoped description (+ optional explicit
+// code, defaults to server-generated).
+export interface DatatexCreateStagingLovBody {
+  uggCode: string;
+  description: string;
+  code?: string;
+  companyCode?: string;
+  comments?: string;
+  employeeCode: string;
+  employeeName: string;
+}
+
+export interface DatatexUpdateStagingLovBody {
+  description: string;
+  code?: string;
+  companyCode?: string;
+  comments?: string;
+  employeeCode: string;
+  employeeName: string;
+}
+
 interface ApiEnvelope<T> {
   code: number;
   status: string;
@@ -115,6 +143,15 @@ const MAX_PAGES = 20;
 @Injectable({ providedIn: 'root' })
 export class StagingLov {
   private readonly http = inject(HttpClient);
+  private readonly sourceCtx = inject(SourceContext);
+
+  private get isDatatex(): boolean {
+    return this.sourceCtx.active() === 'datatex-apparel';
+  }
+
+  private get basePath(): string {
+    return this.isDatatex ? '/mdm/api/v1/core/datatex/staging-lovs' : '/mdm/api/v1/core/staging-lovs';
+  }
 
   async listSegments(): Promise<LovSegment[]> {
     const res = await this.request<LovSegment[]>('get', '/mdm/api/v1/core/staging-lovs/segments');
@@ -127,22 +164,27 @@ export class StagingLov {
    * (COUNT/COUNTTYPE/PROCESS/COLOR/SHADE) — NOT the numeric segment number
    * from /staging-lovs/segments. That numeric value is only used when
    * creating/updating an entry.
+   *
+   * For Datatex, `typeOrUgg` is the UGG code (e.g. HCL) and the query param
+   * is `uggCode` instead — same pagination/stage/search mechanics either way.
    */
-  async list(segmentType: string, opts: { stage?: LovStage; search?: string } = {}): Promise<StagingLovItem[]> {
+  async list(typeOrUgg: string, opts: { stage?: LovStage; search?: string } = {}): Promise<StagingLovItem[]> {
     const out: StagingLovItem[] = [];
     let page = 0;
     while (page < MAX_PAGES) {
       const params: Record<string, string> = {
-        segmentNo: segmentType,
+        [this.isDatatex ? 'uggCode' : 'segmentNo']: typeOrUgg,
         pageNumber: String(page),
         pageSize: String(PAGE_SIZE),
       };
       if (opts.stage) params['stage'] = opts.stage;
       if (opts.search) params['search'] = opts.search;
 
-      const res = await this.request<ApiPagedData<StagingLovItem>>('get', '/mdm/api/v1/core/staging-lovs', undefined, params);
+      const res = await this.request<ApiPagedData<StagingLovItem>>('get', this.basePath, undefined, params);
       const content = res?.content ?? [];
-      out.push(...content);
+      // Datatex rows may not populate `name` the way Oracle's do — fall
+      // back to `description` so callers reading row.name never see blank.
+      out.push(...content.map((item) => ({ ...item, name: item.name || item.description || '' })));
       if (!res || res.last || content.length === 0) break;
       page++;
     }
@@ -162,27 +204,39 @@ export class StagingLov {
     return res;
   }
 
+  async createDatatex(body: DatatexCreateStagingLovBody): Promise<StagingLovItem> {
+    const res = await this.request<StagingLovItem>('post', '/mdm/api/v1/core/datatex/staging-lovs', body);
+    if (!res) throw new ApiError('No data returned from create.', null);
+    return { ...res, name: res.name || res.description || '' };
+  }
+
+  async updateDatatex(oid: number, body: DatatexUpdateStagingLovBody): Promise<StagingLovItem> {
+    const res = await this.request<StagingLovItem>('put', `/mdm/api/v1/core/datatex/staging-lovs/${oid}`, body);
+    if (!res) throw new ApiError('No data returned from update.', null);
+    return { ...res, name: res.name || res.description || '' };
+  }
+
   async submit(oid: number, body: WorkflowActionBody): Promise<StagingLovItem> {
-    const res = await this.request<StagingLovItem>('post', `/mdm/api/v1/core/staging-lovs/${oid}/submit`, body);
+    const res = await this.request<StagingLovItem>('post', `${this.basePath}/${oid}/submit`, body);
     if (!res) throw new ApiError('No data returned from submit.', null);
     return res;
   }
 
   async approve(oid: number, body: WorkflowActionBody): Promise<StagingLovItem> {
-    const res = await this.request<StagingLovItem>('post', `/mdm/api/v1/core/staging-lovs/${oid}/approve`, body);
+    const res = await this.request<StagingLovItem>('post', `${this.basePath}/${oid}/approve`, body);
     if (!res) throw new ApiError('No data returned from approve.', null);
     return res;
   }
 
   async reject(oid: number, body: WorkflowActionBody): Promise<StagingLovItem> {
-    const res = await this.request<StagingLovItem>('post', `/mdm/api/v1/core/staging-lovs/${oid}/reject`, body);
+    const res = await this.request<StagingLovItem>('post', `${this.basePath}/${oid}/reject`, body);
     if (!res) throw new ApiError('No data returned from reject.', null);
     return res;
   }
 
-  /** GET /core/staging-lovs/{oid}/history — full audit trail for one entry. */
+  /** GET /{base}/{oid}/history — full audit trail for one entry, either source. */
   async history(oid: number): Promise<LovHistoryEntry[]> {
-    const res = await this.request<LovHistoryEntry[]>('get', `/mdm/api/v1/core/staging-lovs/${oid}/history`);
+    const res = await this.request<LovHistoryEntry[]>('get', `${this.basePath}/${oid}/history`);
     return res ?? [];
   }
 

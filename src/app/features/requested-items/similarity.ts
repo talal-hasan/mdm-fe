@@ -3,6 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ItemDetail } from '../inventory/inventory.types';
+import { mapDatatexDetail } from '../inventory/inventory';
+import { SourceContext } from '../../core/auth/source-context';
 
 // ── Similarity check — separate AI service, its own host/port ────────────
 export interface SimilarityMatch {
@@ -205,9 +207,36 @@ interface ApiEnvelope<T> {
   error: ApiErrorDetail | null;
 }
 
+export interface HistoryEntry {
+  oid: number;
+  oidInventoryItem: number;
+  itemCode: string;
+  actionType: string;
+  fromStage: string | null;
+  toStage: string;
+  similarityPercentage: number | null;
+  decisionThreshold: number | null;
+  comments: string | null;
+  beforeSnapshot: string | null;
+  afterSnapshot: string | null;
+  employeeCode: string | null;
+  employeeName: string | null;
+  ipAddress: string | null;
+  performedAt: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class InventoryApproval {
   private readonly http = inject(HttpClient);
+  private readonly sourceCtx = inject(SourceContext);
+
+  private get isDatatex(): boolean {
+    return this.sourceCtx.active() === 'datatex-apparel';
+  }
+
+  private get basePath(): string {
+    return this.isDatatex ? '/mdm/api/v1/core/datatex/yarn/items' : '/mdm/api/v1/core/inventory-items';
+  }
 
   /**
    * PRODUCTION NOTE: response shape for approve/reject wasn't confirmed at
@@ -216,30 +245,54 @@ export class InventoryApproval {
    * mdm endpoint uses, since the description says it "returns the detail of
    * the item just like the inventory list." Adjust the ApiEnvelope<ItemDetail>
    * typing here if the real shape differs.
+   *
+   * Datatex's response is a DatatexYarnItemLookupDto, not ItemDetail
+   * directly — mapDatatexDetail() normalizes it onto the same shape Oracle
+   * returns, same as list()/getDetailByOid() already do in inventory.ts.
    */
   async submit(oid: number, body: WorkflowActionBody): Promise<ItemDetail> {
-    return this.request(`/mdm/api/v1/core/inventory-items/${oid}/submit`, body);
+    return this.request(`${this.basePath}/${oid}/submit`, body);
   }
 
   async approve(oid: number, body: WorkflowActionBody): Promise<ItemDetail> {
-    return this.request(`/mdm/api/v1/core/inventory-items/${oid}/approve`, body);
+    return this.request(`${this.basePath}/${oid}/approve`, body);
   }
 
   async reject(oid: number, body: WorkflowActionBody): Promise<ItemDetail> {
-    return this.request(`/mdm/api/v1/core/inventory-items/${oid}/reject`, body);
+    return this.request(`${this.basePath}/${oid}/reject`, body);
+  }
+
+  /**
+   * History only exists for Datatex Apparel items — Oracle's
+   * /inventory-items has no history endpoint. Returns [] for Oracle rather
+   * than erroring, so callers can check hasHistory instead of try/catching.
+   */
+  get hasHistory(): boolean {
+    return this.isDatatex;
+  }
+
+  async history(oid: number): Promise<HistoryEntry[]> {
+    if (!this.isDatatex) return [];
+    const res = await firstValueFrom(
+      this.http.get<ApiEnvelope<HistoryEntry[]>>(
+        `${environment.apiBaseUrl}/mdm/api/v1/core/datatex/yarn/items/${oid}/history`,
+      ),
+    );
+    if (res.status !== 'SUCCESS') throw new ApiError(res.message, res.error);
+    return res.data ?? [];
   }
 
   private async request(path: string, body: WorkflowActionBody): Promise<ItemDetail> {
     try {
       const res = await firstValueFrom(
-        this.http.post<ApiEnvelope<ItemDetail>>(`${environment.apiBaseUrl}${path}`, body),
+        this.http.post<ApiEnvelope<Record<string, unknown>>>(`${environment.apiBaseUrl}${path}`, body),
       );
       if (res.status !== 'SUCCESS') throw new ApiError(res.message, res.error);
-      return res.data;
+      return this.isDatatex ? mapDatatexDetail(res.data) : (res.data as unknown as ItemDetail);
     } catch (err) {
       if (err instanceof ApiError) throw err;
       if (err instanceof HttpErrorResponse && err.error) {
-        const b = err.error as Partial<ApiEnvelope<ItemDetail>>;
+        const b = err.error as Partial<ApiEnvelope<Record<string, unknown>>>;
         throw new ApiError(b.message ?? err.message, b.error ?? null);
       }
       throw err;

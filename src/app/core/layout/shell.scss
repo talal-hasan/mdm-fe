@@ -151,6 +151,36 @@
   flex: 0 0 auto;
 }
 
+.bar__sourceSwitch {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--mdm-surface-1);
+  border: 1px solid var(--mdm-outline-variant);
+}
+
+.bar__sourceBtn {
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mdm-text-2);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+
+  &:hover { color: var(--mdm-text); }
+
+  &.is-active {
+    color: #fff;
+    background: var(--mdm-accent-grad);
+  }
+}
+
 .bar__icon {
   display: flex;
   align-items: center;

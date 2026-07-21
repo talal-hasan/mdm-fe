@@ -69,7 +69,7 @@
               }
             }
             @case ('type') {
-              <h2 class="wz__h">Choose yarn type</h2>
+              <h2 class="wz__h">Choose item type</h2>
               @if (typesLoading()) {
                 <div class="wz__orgLoading">Loading types…</div>
               } @else {
@@ -105,15 +105,23 @@
                 </div>
               } @else {
                 <h2 class="wz__h">Review &amp; submit</h2>
-                <p class="wz__sub">Confirm the details below. Item code is assigned on approval; duplicates are checked after submit.</p>
-                <div class="wz__threshold">
-                  <span class="wz__thresholdIcon">ⓘ</span>
-                  <span>
-                    On submit, this item is automatically compared against existing inventory. A top match under
-                    <strong>85%</strong> is auto-approved and synced to ERP immediately. <strong>85%</strong> or above
-                    routes it to <strong>Requested Items</strong> for manual review.
-                  </span>
-                </div>
+                <p class="wz__sub">
+                  @if (isApparel()) {
+                    Confirm the details below, then submit — the item is created as a draft and moved to Requested Items.
+                  } @else {
+                    Confirm the details below. Item code is assigned on approval; duplicates are checked after submit.
+                  }
+                </p>
+                @if (!isApparel()) {
+                  <div class="wz__threshold">
+                    <span class="wz__thresholdIcon">ⓘ</span>
+                    <span>
+                      On submit, this item is automatically compared against existing inventory. A top match under
+                      <strong>85%</strong> is auto-approved and synced to ERP immediately. <strong>85%</strong> or above
+                      routes it to <strong>Requested Items</strong> for manual review.
+                    </span>
+                  </div>
+                }
                 @if (submitError()) {
                   <div class="wz__error">
                     @if (submitErrorCode()) { <span class="wz__errorCode">{{ submitErrorCode() }}</span> }

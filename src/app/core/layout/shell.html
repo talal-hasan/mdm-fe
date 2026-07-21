@@ -25,6 +25,20 @@
   </div>
 
   <div class="bar__right">
+    @if (sourceCtx.canSwitch()) {
+      <div class="bar__sourceSwitch" role="group" aria-label="Data source">
+        @for (s of sources; track s.id) {
+          <button
+            type="button"
+            class="bar__sourceBtn"
+            [class.is-active]="sourceCtx.active() === s.id"
+            (click)="sourceCtx.setActive(s.id)"
+          >
+            {{ s.label }}
+          </button>
+        }
+      </div>
+    }
     <button class="bar__icon" type="button" aria-label="Search">&#9906;</button>
     <div class="bar__user">
       <span class="bar__avatar">{{ initials() }}</span>

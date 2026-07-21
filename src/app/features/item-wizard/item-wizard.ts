@@ -1,7 +1,10 @@
 import { Component, computed, effect, inject, resource, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ECRU_CONFIG, getConfig, SEGMENTS, SegmentOption } from './Ecru.config';
+import { getApparelConfig } from './Apparel.config';
+import { ApparelFormTypes } from './apparel-form-types';
 import { FormTypes, FormTypeOption } from './form-types';
+import { ApparelItems, ApparelItemRequest, ApparelPreviewResult, ApparelCreateResult } from './apparel-items';
 import { ItemPreview, PreviewComponent, PreviewFiber, PreviewRequest } from './item-preview';
 import { ItemCreate, CreateItemRequest, CreateItemResult } from './item-create';
 import { ApiError } from './api-error';
@@ -13,7 +16,7 @@ import { ComponentsStep } from './components-step/components-step';
 import { ComponentDialog } from './component-dialog/component-dialog';
 import { Inventory } from '../inventory/inventory';
 import { Organizations, Organization } from './organizations';
-import { CompositionRow, ComponentRow } from './wizard.types';
+import { APPAREL_ATTRIBUTE_UGG_KEYS, CompositionRow, ComponentRow, LovOption } from './wizard.types';
 
 interface UiStep {
   id: string;
@@ -38,18 +41,22 @@ export class ItemWizard {
   private inventory = inject(Inventory);
   private organizationsApi = inject(Organizations);
   private formTypesApi = inject(FormTypes);
+  private apparelFormTypesApi = inject(ApparelFormTypes);
   private previewApi = inject(ItemPreview);
   private createApi = inject(ItemCreate);
+  private apparelItemsApi = inject(ApparelItems);
   private perms = inject(Permission);
   private router = inject(Router);
 
   protected readonly segments = SEGMENTS;
-  // Fetched live from /inventory-items/form-type — however many the API
-  // returns is however many type cards render. Fetched once, not
-  // segment/step-dependent.
+  protected isApparel = computed(() => this.segment()?.id === 'APPAREL');
+
+  // Hosiery: fetched live from /inventory-items/form-type. Apparel: fetched
+  // live from /datatex/yarn/ugg-item-types. Re-runs whenever the segment
+  // changes so switching segments swaps the list.
   private formTypesRes = resource<FormTypeOption[], boolean>({
-    params: () => true,
-    loader: async () => this.formTypesApi.list(),
+    params: () => this.isApparel(),
+    loader: async ({ params: isApparel }) => (isApparel ? this.apparelFormTypesApi.list() : this.formTypesApi.list()),
   });
   protected types = computed<FormTypeOption[]>(() => this.formTypesRes.value() ?? []);
   protected typesLoading = computed(() => this.formTypesRes.isLoading());
@@ -86,10 +93,52 @@ export class ItemWizard {
     },
   });
 
-  protected liveDescription = computed(() => this.previewRes.value()?.description || this.store.description());
-  protected liveItemCode = computed(() => this.previewRes.value()?.itemCode ?? null);
+  // Apparel counterpart — separate signal/resource since the request and
+  // result shapes are unrelated to the yarn preview DTO.
+  private apparelPreviewBody = signal<ApparelItemRequest | null>(null);
+  private apparelPreviewRes = resource<ApparelPreviewResult | null, ApparelItemRequest | null>({
+    params: () => this.apparelPreviewBody(),
+    loader: async ({ params }) => {
+      if (!params) return null;
+      try {
+        const result = await this.apparelItemsApi.preview(params);
+        this.previewErrorMessage.set(null);
+        this.previewErrorCode.set(null);
+        return result;
+      } catch (err) {
+        if (err instanceof ApiError) {
+          this.previewErrorMessage.set(err.detail?.detail || err.message);
+          this.previewErrorCode.set(err.detail?.errorCode ?? null);
+        } else {
+          this.previewErrorMessage.set('Could not refresh the description. Please check your selections.');
+          this.previewErrorCode.set(null);
+        }
+        return null;
+      }
+    },
+  });
+
+  protected liveDescription = computed(() => {
+    const preview = this.isApparel() ? this.apparelPreviewRes.value() : this.previewRes.value();
+    return preview?.description || this.store.description();
+  });
+  protected liveItemCode = computed(() => {
+    const preview = this.isApparel() ? this.apparelPreviewRes.value() : this.previewRes.value();
+    return preview?.itemCode ?? null;
+  });
 
   protected segment = signal<SegmentOption | null>(null);
+
+  // Non-null when the logged-in user's Keycloak role locks them to one
+  // source (source:oracle / source:datatex-apparel) — in that case the
+  // Segment step is skipped entirely and this segment is auto-selected.
+  // null means unrestricted (dev mode, or a user without a source role) —
+  // existing free-choice behavior.
+  protected allowedSegment = computed<SegmentOption | null>(() => {
+    const src = this.perms.source();
+    if (!src) return null;
+    return SEGMENTS.find((s) => s.erpSource === src) ?? null;
+  });
   protected selectedType = signal<string | null>(null);
   protected stepIndex = signal(0);
   protected maxReached = signal(0);
@@ -137,7 +186,7 @@ export class ItemWizard {
 
   protected steps = computed<UiStep[]>(() => {
     const meta: UiStep[] = [
-      { id: 'segment', title: 'Segment', kind: 'segment' },
+      ...(this.allowedSegment() ? [] : [{ id: 'segment', title: 'Segment', kind: 'segment' as const }]),
       { id: 'organizations', title: 'Organizations', kind: 'organizations' },
       { id: 'type', title: 'Type', kind: 'type' },
     ];
@@ -196,12 +245,33 @@ export class ItemWizard {
   constructor() {
     effect(() => this.maxReached.update((m) => Math.max(m, this.stepIndex())));
 
+    // Source-locked users skip the Segment step entirely — this fires once
+    // when allowedSegment resolves and segment hasn't been set yet.
+    effect(() => {
+      const locked = this.allowedSegment();
+      if (locked && !this.segment()) {
+        this.segment.set(locked);
+      }
+    });
+
     // Rebuilds the preview request body whenever form values or components
     // change, debounced 400ms so it doesn't call the API on every keystroke.
     effect(() => {
+      if (this.isApparel()) {
+        const body = this.buildApparelRequestBody();
+        clearTimeout(this.previewTimer);
+        this.previewTimer = setTimeout(() => {
+          this.apparelPreviewBody.set(body);
+          this.previewBody.set(null);
+        }, 400);
+        return;
+      }
       const body = this.buildPreviewBody();
       clearTimeout(this.previewTimer);
-      this.previewTimer = setTimeout(() => this.previewBody.set(body), 400);
+      this.previewTimer = setTimeout(() => {
+        this.previewBody.set(body);
+        this.apparelPreviewBody.set(null);
+      }, 400);
     });
 
     // Dyed: picking a source yarn is the only way to start the item now —
@@ -231,6 +301,22 @@ export class ItemWizard {
       this.store.setComponents([sourceYarnToComponent(description, oid)]);
       void this.applySourceYarn(oid);
     });
+
+    // Auto-select when a segment's organization list resolves to exactly
+    // one (currently Apparel — Datatex only has a single org). Keyed by
+    // segment id so it fires once per segment, not on every org toggle —
+    // otherwise a user manually deselecting the lone org would just have it
+    // silently reselected on the next tick.
+    let autoSelectedForSegment: string | null = null;
+
+    effect(() => {
+      const orgs = this.organizations();
+      const seg = this.segment()?.id;
+      if (!seg || orgs.length !== 1) return;
+      if (autoSelectedForSegment === seg) return;
+      autoSelectedForSegment = seg;
+      this.selectedOrgIds.set(new Set([orgs[0].organizationId]));
+    });
   }
 
   // Maps our internal field/component state onto the /open/preview request
@@ -240,6 +326,12 @@ export class ItemWizard {
   private buildPreviewBody(): PreviewRequest | null {
     const type = this.selectedType();
     if (!type) return null;
+    // Apparel's fields don't map onto this yarn-shaped preview DTO (no
+    // countOid/colorOid/etc. equivalents), and there's no Apparel preview
+    // endpoint yet. liveDescription() falls back to store.description() when
+    // this is null, so the sidebar still shows a description built from the
+    // config's own describe() fn.
+    if (this.isApparel()) return null;
 
     const eff = this.store.effective();
     const num = (v: unknown): number | undefined => (v != null && v !== '' ? Number(v) : undefined);
@@ -323,9 +415,16 @@ export class ItemWizard {
     setIfPresent('uom', detail.uom);
     setIfPresent('isTraceable', detail.isTraceable);
 
-    // 2. Hidden, locked-from-source fields — count/countType/process
+    // 2. Hidden, locked-from-source fields — count/countType/process.
+    // No visible dropdown exists for these in Dyed (see class comment), but
+    // downstream consumers that read plain form values — currently the HS
+    // code match request (yarnGroup/count/processingMethod) — need the
+    // actual text/number, not just the OID, so both are captured here.
+    setIfPresent('count', m['count']);
     if (m['oidCount'] != null) this.store.setValue('countCode', m['oidCount']);
+    setIfPresent('countType', m['countType']);
     if (m['oidCountType'] != null) this.store.setValue('countTypeCode', m['oidCountType']);
+    setIfPresent('process', m['process']);
     if (m['oidProcess'] != null) this.store.setValue('processCode', m['oidProcess']);
 
     // Recipe info lives at the top level of the detail record, not metadata
@@ -386,7 +485,7 @@ export class ItemWizard {
 
   protected chooseType(id: string): void {
     this.selectedType.set(id);
-    this.store.setConfig(getConfig(id));
+    this.store.setConfig(this.isApparel() ? getApparelConfig(id) : getConfig(id));
     this.next();
   }
 
@@ -468,8 +567,84 @@ export class ItemWizard {
     };
   }
 
+  // Shared by both the live preview and submit — /items/preview and /items
+  // take an identical request body. UGG-keyed attribute fields (excluding
+  // colors and COMP/content) become `selections`; the color field's oid(s)
+  // become `colorOids`; the Content step's rows become `compositions`.
+  private buildApparelRequestBody(): ApparelItemRequest | null {
+    const type = this.selectedType();
+    const cfg = this.store.currentConfig();
+    if (!type || !cfg) return null;
+
+    const eff = this.store.effective();
+    const num = (v: unknown): number | undefined => {
+      if (v == null || v === '') return undefined;
+      const n = Number(v);
+      return Number.isNaN(n) ? undefined : n;
+    };
+    const str = (v: unknown): string | undefined => (v != null && v !== '' ? String(v) : undefined);
+
+    const COLOR_UGG_KEYS = new Set(['SCL', 'FCL', 'HCL', 'ECL']);
+    const selections: { uggCode: string; lookupOid: number }[] = [];
+    let colorOids: number[] = [];
+
+    for (const f of cfg.fields) {
+      const uggCode = f.lov?.key;
+      // COMP (Content, its own compositions[] entries) is handled
+      // separately below, not as a generic selection.
+      if (!uggCode || !APPAREL_ATTRIBUTE_UGG_KEYS.has(uggCode) || uggCode === 'COMP') continue;
+
+      if (COLOR_UGG_KEYS.has(uggCode)) {
+        const v = eff[f.key];
+        if (Array.isArray(v)) {
+          // DSY's multiselect stores full LovOption objects, each with its own oid
+          colorOids = (v as LovOption[]).map((o) => Number(o.code)).filter((n) => !Number.isNaN(n));
+        } else {
+          const oid = num(eff[`${f.key}Code`]);
+          if (oid != null) colorOids = [oid];
+        }
+        continue;
+      }
+
+      const oid = num(eff[`${f.key}Code`]);
+      if (oid != null) selections.push({ uggCode, lookupOid: oid });
+    }
+
+    const compositions = ((eff['content'] as CompositionRow[]) ?? [])
+      .filter((r) => r.code)
+      .map((r) => ({ compositionOid: Number(r.code), ratio: r.ratio || 0 }));
+
+    const hsCode = str(eff['hsCode']);
+    const hsCodeDescription = str(eff['hsDescription']);
+
+    return {
+      itemTypeCode: type,
+      companyCode: '100',
+      // No field currently captures yarn source for Apparel — 'Local' is
+      // the only value the API's own examples show. Revisit if that's
+      // meant to vary.
+      yarnSource: 'Local',
+      selections,
+      compositions,
+      colorOids,
+      primaryUom: str(eff['uom']) ?? '',
+      secondaryUom: str(eff['uomSecondary']),
+      // conversionRatio: no field currently captures this — omitted.
+      yarnCount: num(eff['specYarnCount']),
+      noOfPly: num(eff['numberOfPly']),
+      // hsCodeOid: the HS code browse list only returns hsCode/hsCodeDesc,
+      // no oid — omitted until that's available.
+      hsCode,
+      hsCodeDescription,
+      hsCodeInfo: hsCode && hsCodeDescription ? `${hsCode}|${hsCodeDescription}` : undefined,
+      userName: this.perms.username() || undefined,
+    };
+  }
+
   protected async submit(): Promise<void> {
     if (!this.allValid() || this.submitting()) return;
+    if (this.isApparel()) return this.submitApparel();
+
     const body = this.buildCreateBody();
     if (!body) return;
 
@@ -495,6 +670,35 @@ export class ItemWizard {
         state: {
           notice: `"${result.description}" was submitted for review — a ${pct}% match was found in existing inventory.`,
         },
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        this.submitError.set(err.detail?.detail || err.message);
+        this.submitErrorCode.set(err.detail?.errorCode ?? null);
+      } else {
+        this.submitError.set('Something went wrong submitting this item. Please try again.');
+        this.submitErrorCode.set(null);
+      }
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  // Apparel has no similarity-check/auto-approve flow — /items creates the
+  // draft directly. On success it goes straight to Requested Items with a
+  // one-shot notice, same mechanism the yarn "routed to review" path uses.
+  private async submitApparel(): Promise<void> {
+    const body = this.buildApparelRequestBody();
+    if (!body) return;
+
+    this.submitting.set(true);
+    this.submitError.set(null);
+    this.submitErrorCode.set(null);
+    try {
+      const result = await this.apparelItemsApi.create(body);
+      const label = result.description ? `"${result.description}"` : 'The item';
+      this.router.navigate(['/requested'], {
+        state: { notice: `${label} was created and moved to Requested Items.` },
       });
     } catch (err) {
       if (err instanceof ApiError) {
