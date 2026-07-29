@@ -1,7 +1,10 @@
 #!/bin/sh
 set -e
 
+#testing by adding this comment to see if it will trigger a rebuild of the image
+
 # Regenerates assets/env.js from real container environment variables at
+
 # startup. This is what makes the same built image deployable to UAT, live,
 # or any other environment — nothing API-related is baked into the JS bundle.
 #

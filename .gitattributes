@@ -1,0 +1,4 @@
+# Force LF line endings for shell scripts regardless of platform/git config —
+# CRLF on these breaks their shebang line at container runtime with a
+# misleading "exec: no such file or directory" error.
+*.sh text eol=lf

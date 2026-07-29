@@ -26,7 +26,7 @@
 
   <!-- ── Entity sub-tabs, scoped to the active view ───────────────── -->
   <nav class="md__tabs">
-    @for (e of (view() === 'confirmed' ? confirmedEntities : stagingEntities); track e.key) {
+    @for (e of (view() === 'confirmed' ? confirmedEntities() : stagingEntities()); track e.key) {
       <button type="button" class="md__tab" [class.is-on]="activeKey() === e.key" (click)="setActive(e.key)">
         {{ e.label }}
       </button>

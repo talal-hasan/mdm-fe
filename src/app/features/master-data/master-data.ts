@@ -1,8 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Permission } from '../../core/auth/permission';
+import { SourceContext } from '../../core/auth/source-context';
 import { MasterDataStore } from './master-data-store';
 import { MASTER_DATA, MdEntity } from './master-data.config';
-import { LovHistoryEntry, LovStage, StagingLov, StagingLovItem } from './staging-lov';
+import { DatatexCreateStagingLovBody, DatatexUpdateStagingLovBody, LovHistoryEntry, LovStage, StagingLov, StagingLovItem } from './staging-lov';
 
 type WorkflowKind = 'submit' | 'approve' | 'reject';
 type View = 'confirmed' | 'staging';
@@ -14,24 +15,48 @@ const STAGE_OPTIONS: LovStage[] = ['DRAFT', 'INPROCESS', 'APPROVED', 'AUTOAPPROV
   templateUrl: './master-data.html',
   styleUrl: './master-data.scss',
 })
-export class MasterData implements OnInit {
+export class MasterData {
   protected store = inject(MasterDataStore);
   private stagingApi = inject(StagingLov);
   protected perms = inject(Permission);
+  protected sourceCtx = inject(SourceContext);
 
   protected readonly stageOptions = STAGE_OPTIONS;
 
-  // Confirmed = all 7 entities (read-only). Staging = the 5 creatable ones
-  // only — Content and Ratio never go through the staging workflow.
-  protected readonly confirmedEntities = MASTER_DATA;
-  protected readonly stagingEntities = MASTER_DATA.filter((e) => e.creatable);
+  // Confirmed = all entities (read-only). Staging = the creatable ones only
+  // — for Oracle, Content and Ratio never go through the staging workflow;
+  // for Datatex, every entity is creatable.
+  protected readonly allEntities = computed(() => this.store.entities());
+  protected readonly confirmedEntities = computed(() => this.allEntities());
+  protected readonly stagingEntities = computed(() => this.allEntities().filter((e) => e.creatable));
 
   protected view = signal<View>('confirmed');
   protected confirmedKey = signal(MASTER_DATA[0].key);
-  protected stagingKey = signal(this.stagingEntities[0].key);
+  protected stagingKey = signal(MASTER_DATA[0].key);
 
   protected activeKey = computed(() => (this.view() === 'confirmed' ? this.confirmedKey() : this.stagingKey()));
-  protected active = computed<MdEntity>(() => MASTER_DATA.find((e) => e.key === this.activeKey())!);
+  protected active = computed<MdEntity>(
+    () => this.allEntities().find((e) => e.key === this.activeKey()) ?? this.allEntities()[0],
+  );
+
+  constructor() {
+    // Switching source (top-bar switcher) swaps allEntities() entirely —
+    // Oracle's 'countType' key has no Datatex counterpart and vice versa.
+    // Reset to that list's first entry rather than silently falling back
+    // via active()'s `?? allEntities()[0]` while confirmedKey/stagingKey
+    // still point at a key that no longer renders as selected anywhere.
+    effect(() => {
+      const list = this.allEntities();
+      if (!list.find((e) => e.key === this.confirmedKey())) this.confirmedKey.set(list[0]?.key ?? '');
+      const stagingList = list.filter((e) => e.creatable);
+      if (!stagingList.find((e) => e.key === this.stagingKey())) this.stagingKey.set(stagingList[0]?.key ?? '');
+    });
+
+    effect(() => {
+      this.sourceCtx.active(); // tracked — reload on source switch, not just on init
+      void this.store.loadAll();
+    });
+  }
 
   protected filter = signal('');
   protected readonly pageSizes = [25, 50, 100];
@@ -154,10 +179,6 @@ export class MasterData implements OnInit {
   protected canCreate = computed(() => this.perms.canAny(['masterdata.manage', 'masterdata.create']));
   protected canSubmit = computed(() => this.perms.canAny(['masterdata.manage', 'masterdata.submit']));
   protected canReview = computed(() => this.perms.canAny(['masterdata.manage', 'masterdata.approve']));
-
-  ngOnInit(): void {
-    void this.store.loadAll();
-  }
 
   protected approvedRowsAll = computed(() => {
     const q = this.filter().trim().toLowerCase();
@@ -296,29 +317,43 @@ export class MasterData implements OnInit {
     const entity = this.active();
     const editingOid = this.editingOid();
     const d = this.draft();
-
-    const commonFields = {
-      name: String(d['name'] ?? ''),
-      oidParent: d['oidParent'] ? String(d['oidParent']) : undefined,
-      yarnGroupOids: (d['yarnGroupOids'] as number[]) ?? undefined,
-      employeeCode: this.perms.username() || 'unknown',
-      employeeName: this.perms.fullName() || this.perms.username() || 'Unknown',
-    };
+    const name = String(d['name'] ?? '');
+    const employeeCode = this.perms.username() || 'unknown';
+    const employeeName = this.perms.fullName() || this.perms.username() || 'Unknown';
 
     this.addSubmitting.set(true);
     this.addError.set(null);
     try {
       let res: { ok: boolean; error?: string };
-      if (editingOid != null) {
-        res = await this.store.update(entity, editingOid, commonFields);
-      } else {
-        const segmentNo = this.store.segmentNoFor(entity);
-        if (segmentNo == null) {
-          this.addError.set('Could not resolve the segment number for this entity. Please retry once segments load.');
-          this.addSubmitting.set(false);
-          return;
+
+      if (entity.uggCode) {
+        // Datatex: description is the primary field, no parent-ref/yarn-groups.
+        if (editingOid != null) {
+          const body: DatatexUpdateStagingLovBody = { description: name, employeeCode, employeeName };
+          res = await this.store.updateDatatex(entity, editingOid, body);
+        } else {
+          const body: DatatexCreateStagingLovBody = { uggCode: entity.uggCode, description: name, employeeCode, employeeName };
+          res = await this.store.createDatatex(entity, body);
         }
-        res = await this.store.create(entity, { ...commonFields, segmentNo: String(segmentNo) });
+      } else {
+        const commonFields = {
+          name,
+          oidParent: d['oidParent'] ? String(d['oidParent']) : undefined,
+          yarnGroupOids: (d['yarnGroupOids'] as number[]) ?? undefined,
+          employeeCode,
+          employeeName,
+        };
+        if (editingOid != null) {
+          res = await this.store.update(entity, editingOid, commonFields);
+        } else {
+          const segmentNo = this.store.segmentNoFor(entity);
+          if (segmentNo == null) {
+            this.addError.set('Could not resolve the segment number for this entity. Please retry once segments load.');
+            this.addSubmitting.set(false);
+            return;
+          }
+          res = await this.store.create(entity, { ...commonFields, segmentNo: String(segmentNo) });
+        }
       }
 
       if (res.ok) {
