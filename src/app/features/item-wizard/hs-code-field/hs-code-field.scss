@@ -6,7 +6,35 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 560px;
+}
+
+/* Code and description side by side; stacked on narrow screens. */
+.hs__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hs__col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+
+  /* Inside a column, the shared flex: 1 sizes by height rather than width
+     -- which is what squashed the description input flat. */
+  > .hs__input { flex: none; }
+}
+
+.hs__err {
+  margin: 0;
+  font-size: 12px;
+  color: var(--mdm-danger, #c62828);
 }
 
 .hs__hint {
@@ -31,7 +59,9 @@
   font-weight: 500;
   color: var(--mdm-accent);
   background: var(--mdm-accent-tint);
+  border: 1px solid transparent;
   border-radius: var(--mdm-radius-sm);
+  box-sizing: border-box;
 }
 
 .hs__input {
@@ -46,10 +76,16 @@
   border: 1px solid var(--mdm-outline-variant);
   border-radius: var(--mdm-radius-sm);
   outline: none;
+  box-sizing: border-box;
 
   &:focus {
     border-color: var(--mdm-accent);
     box-shadow: 0 0 0 3px var(--mdm-accent-tint);
+  }
+
+  &--bad,
+  &--bad:focus {
+    border-color: var(--mdm-danger, #c62828);
   }
 }
 
@@ -58,11 +94,28 @@
   color: var(--mdm-text-2);
 }
 
+/* The description field's read-only view — one code, one description, so
+   there's nothing to pick. Sized and bordered to match .hs__input exactly
+   (same height, padding, radius, box-sizing) so the field doesn't visibly
+   shrink or flatten depending on which of the two it happens to render;
+   only the background marks it as fixed rather than editable. */
 .hs__readonly {
-  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
   font-size: 13px;
+  color: var(--mdm-text);
   background: var(--mdm-page);
+  border: 1px solid var(--mdm-outline-variant);
   border-radius: var(--mdm-radius-sm);
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  &--empty { color: var(--mdm-text-3); }
 }
 
 .hs__btn {
@@ -115,4 +168,48 @@
   &:hover {
     text-decoration: underline;
   }
+}
+
+
+/* ── Live primary action ──────────────────────────────────────────────
+   Gradient that travels on hover, a sheen that sweeps across once, and a
+   lift with a deepening glow. background-image is restated in :hover
+   because the earlier rule's `background` shorthand would otherwise win
+   and flatten the gradient back. Motion is disabled globally under
+   prefers-reduced-motion (styles.scss). */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+  background-size: 190% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--mdm-brand-600) 85%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, background-position 0.55s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  &:hover:not(:disabled) {
+    filter: none;
+    background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+    background-position: 100% 50%;
+    transform: translateY(-1px);
+    box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--mdm-brand-600) 75%, transparent);
+
+    &::after { animation: btn-sweep 0.75s ease; }
+  }
+
+  &:active:not(:disabled) { transform: translateY(0); }
+}
+
+@keyframes btn-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
 }

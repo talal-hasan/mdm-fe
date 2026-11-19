@@ -1,7 +1,9 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AuthService } from '../auth/auth';
 import { Permission } from '../auth/permission';
 import { SourceContext, SOURCES } from '../auth/source-context';
+import { SECTION_ORDER, homeSection } from '../auth/sections';
 
 interface NavItem {
   label: string;
@@ -18,21 +20,33 @@ interface NavItem {
 export class Shell {
   protected perms = inject(Permission);
   protected sourceCtx = inject(SourceContext);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   protected readonly sources = SOURCES;
+
+  /** Confirmation state for the sign-out control — one click arms it, the
+   *  second signs out. Cheaper than a dialog for a single destructive
+   *  action, and it can't be triggered by a stray click. */
+  protected confirmSignOut = signal(false);
 
   protected readonly pageSize = 3;
   protected page = signal(0);
 
-  private readonly nav: NavItem[] = [
-    { label: 'Inventory', link: '/inventory', perms: ['item.view'] },
-    { label: 'Requested items', link: '/requested', perms: ['request.view.own', 'request.view.all'] },
-    { label: 'Master data', link: '/master-data', perms: ['masterdata.manage'] },
-    { label: 'Approvals', link: '/approvals', perms: ['item.approve.L1', 'item.approve.L2', 'item.approve.steward'] },
-  ];
+  // Same role rules as the routes themselves (core/auth/sections.ts), so
+  // the menu never offers a screen its guard would refuse.
+  private readonly nav: NavItem[] = SECTION_ORDER.map((s) => ({ label: s.label, link: s.link, perms: s.roles }));
+
+  /** Where the brand logo goes: this user's own landing screen. */
+  protected homeLink = computed(() => homeSection(this.perms)?.link ?? '/');
 
   protected visibleNav = computed(() => {
     const roles = this.perms.roles();
-    return this.nav.filter((n) => n.perms.some((p) => roles.includes(p)));
+    const isCms = this.sourceCtx.active() === 'cms';
+    // In CMS, /approvals rendered the Banned Chemicals page; that list now
+    // lives as a Master data tab, so CMS users get no menu entry for it.
+    return this.nav
+      .filter((n) => n.perms.some((p) => roles.includes(p)))
+      .filter((n) => !(isCms && n.link === '/approvals'));
   });
 
   // Code up to line 42, when effect() ws uncommented in constructor, was causing an error when the page count was 0. The effect() was trying to set the page to 0 when it was already 0, which caused an infinite loop. I commented it out for now, but we may need to revisit this logic later.
@@ -68,6 +82,20 @@ export class Shell {
   //   //   if (this.page() > this.pageCount() - 1) this.page.set(0);
   //   // });
   // }
+
+  /** Clears the session (tokens + their sessionStorage copy, and the
+   *  refresh timer) and returns to the login screen. AuthService.logout()
+   *  already did all of that — nothing was calling it. */
+  protected signOut(): void {
+    if (!this.confirmSignOut()) {
+      this.confirmSignOut.set(true);
+      setTimeout(() => this.confirmSignOut.set(false), 4000);
+      return;
+    }
+    this.confirmSignOut.set(false);
+    this.auth.logout();
+    void this.router.navigate(['/login']);
+  }
 
   protected prev(): void {
     if (this.canPrev()) this.page.update((p) => p - 1);

@@ -1,0 +1,624 @@
+.vd__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(2px);
+  animation: vd-fade 0.15s ease;
+}
+
+@keyframes vd-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.vd__panel {
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  background: var(--mdm-surface);
+  border-radius: var(--mdm-radius);
+  box-shadow: 0 24px 60px rgba(16, 24, 40, 0.25);
+  animation: vd-pop 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+@keyframes vd-pop {
+  from { opacity: 0; transform: scale(0.97) translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.vd__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--mdm-accent) 6%, var(--mdm-surface)) 0%, var(--mdm-surface) 60%);
+}
+
+.vd__code {
+  font-family: 'Roboto Mono', 'Fira Mono', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mdm-accent);
+}
+
+.vd__sub {
+  margin-top: 3px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--mdm-text);
+}
+
+.vd__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  font-size: 13px;
+  color: var(--mdm-text-2);
+  cursor: pointer;
+
+  &:hover { background: var(--mdm-state-hover); }
+}
+
+.vd__tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--mdm-outline-variant);
+}
+
+.vd__tab {
+  position: relative;
+  padding: 11px 14px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mdm-text-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  border-radius: 8px 8px 0 0;
+
+  &:hover:not(.is-on) { background: var(--mdm-state-hover); color: var(--mdm-text); }
+
+  &.is-on {
+    color: var(--mdm-accent);
+    font-weight: 600;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 0;
+      height: 3px;
+      border-radius: 3px 3px 0 0;
+      background: var(--mdm-accent-grad);
+    }
+  }
+}
+
+.vd__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Sticky, because the body scrolls: an error raised from a button below
+   the fold must not be written somewhere the user has to scroll back to
+   find. The dialog also scrolls the body to the top on error — this keeps
+   the message in view if they then scroll away again. */
+.vd__banner {
+  position: sticky;
+  top: -18px; /* cancels .vd__body's top padding so it pins flush */
+  z-index: 2;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  border-radius: var(--mdm-radius-sm);
+  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.08);
+  color: var(--mdm-success);
+  /* Tint over an opaque base — the tints are translucent, and pinned over
+     scrolling content a bare one would let the list read through it. */
+  background: linear-gradient(var(--mdm-success-tint), var(--mdm-success-tint)), var(--mdm-surface);
+  border: 1px solid color-mix(in srgb, var(--mdm-success) 25%, transparent);
+
+  &--error {
+    color: var(--mdm-danger);
+    background: linear-gradient(var(--mdm-danger-tint), var(--mdm-danger-tint)), var(--mdm-surface);
+    border-color: color-mix(in srgb, var(--mdm-danger) 25%, transparent);
+  }
+}
+
+/* The mandatory marker on a field label, and the line that says why the
+   button below is off. */
+.vd__req {
+  color: var(--mdm-danger);
+  font-weight: 700;
+}
+
+.vd__require {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--mdm-text-3);
+}
+
+.vd__label {
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mdm-text-2);
+}
+
+.vd__control {
+  width: 100%;
+  height: 40px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--mdm-text);
+  background: var(--mdm-surface-1);
+  border: 1px solid var(--mdm-outline);
+  border-radius: var(--mdm-radius-sm);
+  outline: none;
+  box-sizing: border-box;
+
+  &:focus {
+    border-color: var(--mdm-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-accent) 12%, transparent);
+  }
+}
+
+.vd__textarea {
+  height: auto;
+  padding: 10px 14px;
+  resize: vertical;
+}
+
+.vd__hint {
+  font-size: 12px;
+  color: var(--mdm-text-3);
+}
+
+.vd__chipBox {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  max-height: 96px;
+  margin-top: 6px;
+  padding: 8px;
+  overflow-y: auto;
+  background: var(--mdm-surface-1);
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius-sm);
+}
+
+.vd__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 6px 0 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--mdm-danger);
+  background: var(--mdm-danger-tint);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.vd__chipRemove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  font-size: 9px;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.08);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+
+  &:hover { background: rgba(0, 0, 0, 0.16); }
+}
+
+.vd__list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  /* Fixed, not max-height. As a flex item in a column body this list was
+     free to shrink -- and being an `overflow: auto` box its automatic
+     minimum size is zero, so a long chip list or a banner could squeeze it
+     down to a couple of pixels and hide the very thing the step is for.
+     The body scrolls instead. */
+  flex: none;
+  height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius-sm);
+}
+
+/* Nothing in the dialog body shrinks; the body itself scrolls. */
+.vd__body > * {
+  flex-shrink: 0;
+}
+
+.vd__item {
+  border-bottom: 1px solid var(--mdm-outline-variant);
+
+  &:last-child { border-bottom: 0; }
+}
+
+.vd__itemLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  cursor: pointer;
+
+  &:hover { background: var(--mdm-state-hover); }
+
+  input {
+    margin-top: 3px;
+    flex-shrink: 0;
+  }
+}
+
+.vd__itemMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vd__itemGroup {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mdm-text);
+}
+
+.vd__itemMeta {
+  font-size: 11.5px;
+  color: var(--mdm-text-3);
+}
+
+.vd__empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--mdm-text-3);
+}
+
+.vd__decision {
+  margin-top: 10px;
+}
+
+.vd__decisionText {
+  padding: 9px 12px;
+  font-size: 12.5px;
+  border-radius: var(--mdm-radius-sm);
+
+  &--approve {
+    color: var(--mdm-success);
+    background: var(--mdm-success-tint);
+  }
+  &--reject {
+    color: var(--mdm-danger);
+    background: var(--mdm-danger-tint);
+  }
+}
+
+.vd__btn {
+  width: 100%;
+  height: 42px;
+  margin-top: 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mdm-text);
+  background: transparent;
+  border: 1px solid var(--mdm-outline);
+  border-radius: var(--mdm-radius-sm);
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    color: #fff;
+    background: var(--mdm-accent-grad);
+    border: 0;
+  }
+
+  &--danger {
+    color: #fff;
+    background: var(--mdm-danger);
+    border: 0;
+  }
+
+  /* An external link drawn as a button (the ZDHC Gateway). */
+  &--link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    margin: 0 0 4px;
+    color: var(--mdm-accent);
+    text-decoration: none;
+    border-color: color-mix(in srgb, var(--mdm-accent) 45%, transparent);
+
+    &:hover {
+      background: var(--mdm-accent-tint);
+    }
+  }
+}
+
+
+/* ── Live primary action ──────────────────────────────────────────────
+   Gradient that travels on hover, a sheen that sweeps across once, and a
+   lift with a deepening glow. background-image is restated in :hover
+   because the earlier rule's `background` shorthand would otherwise win
+   and flatten the gradient back. Motion is disabled globally under
+   prefers-reduced-motion (styles.scss). */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+  background-size: 190% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--mdm-brand-600) 85%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, background-position 0.55s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  &:hover:not(:disabled) {
+    filter: none;
+    background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+    background-position: 100% 50%;
+    transform: translateY(-1px);
+    box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--mdm-brand-600) 75%, transparent);
+
+    &::after { animation: btn-sweep 0.75s ease; }
+  }
+
+  &:active:not(:disabled) { transform: translateY(0); }
+}
+
+@keyframes btn-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+
+/* ── Banned chemical cards ────────────────────────────────────────────
+   Each database entry shows every field the API returns, and expands to
+   list the individual chemicals it covers -- which the old one-line row
+   left out entirely. The dialog is wider to give those fields room. */
+.vd__panel {
+  width: 880px;
+}
+
+/* The approver's read-only list grows with its content; only the
+   verifier's searchable list keeps the fixed scrolling height. */
+.vd__list.vd__list--auto {
+  height: auto;
+  max-height: 420px;
+}
+
+.vd__card {
+  border-bottom: 1px solid var(--mdm-outline-variant);
+  transition: background 0.12s ease;
+
+  &:last-child { border-bottom: 0; }
+  &--on { background: var(--mdm-danger-tint); }
+}
+
+.vd__cardHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+.vd__cardCheck {
+  margin-top: 4px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.vd__cardMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Group name and the chemicals toggle on one line. */
+.vd__cardTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  .vd__itemGroup {
+    min-width: 0;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Four fields to a row: two short rows per entry. */
+.vd__cardGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px 14px;
+  margin: 0;
+
+  div { min-width: 0; }
+
+  dt {
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    line-height: 1.3;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--mdm-text-3);
+  }
+
+  dd {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--mdm-text);
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 640px) {
+  .vd__cardGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.vd__cardToggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mdm-accent);
+  background: var(--mdm-accent-tint);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:disabled {
+    color: var(--mdm-text-3);
+    background: var(--mdm-surface-2);
+    cursor: default;
+  }
+}
+
+.vd__caret {
+  display: inline-block;
+  transition: transform 0.15s ease;
+
+  &--open { transform: rotate(180deg); }
+}
+
+/* ── Chemical cards ──
+   The same cards as Master data's Banned Chemicals tab
+   (cms-banned-chemicals-list.scss): CAS number over name, four to a row. */
+.vd__chems {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px 12px;
+  list-style: none;
+  background: var(--mdm-surface-1);
+  border-top: 1px solid var(--mdm-outline-variant);
+}
+
+@media (max-width: 640px) {
+  .vd__chems { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.vd__chem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--mdm-card);
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius-sm);
+
+  /* A chemical whose CAS number matches the CAS search. */
+  &--hit {
+    background: var(--mdm-accent-tint);
+    border-color: color-mix(in srgb, var(--mdm-accent) 45%, transparent);
+
+    .vd__chemCas { color: var(--mdm-accent); }
+  }
+}
+
+.vd__chemCas {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--mdm-text);
+}
+
+/* Long names keep the card at two lines; the full name is on hover. */
+.vd__chemName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--mdm-text-2);
+  overflow-wrap: break-word;
+}
+
+/* Reject and Verify side by side at the foot of the Verify tab. */
+.vd__actions {
+  display: flex;
+  gap: 10px;
+
+  .vd__btn { flex: 1; }
+}
+
+/* Cards are taller than the old one-line rows. */
+.vd__list {
+  height: 380px;
+}
+
+/* ── Search boxes ─────────────────────────────────────────────────────
+   Name gets the most room; CAS number and CAS set # are short codes. */
+.vd__filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .vd__filters { grid-template-columns: 1fr; }
+}

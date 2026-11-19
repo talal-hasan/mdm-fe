@@ -79,7 +79,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 16px;
-  height: 48px;
+  height: 40px;
   border-bottom: 1px solid var(--mdm-outline-variant);
   transition: background 0.1s ease;
 
@@ -550,23 +550,347 @@
   cursor: pointer;
   transition: background 0.15s ease, filter 0.15s ease;
 
-  &:hover:not(:disabled) { background: var(--mdm-state-hover); }
+  // The neutral grey hover is for the plain (Cancel) button only. Applied
+  // to the coloured variants too, its higher specificity replaced their
+  // green/red with a near-transparent grey -- white text on a light
+  // background, which is what made Submit/Approve/Reject unreadable on
+  // hover. Same exclusion the wizard's .wz__btn uses.
+  &:hover:not(:disabled):not(.rq__btn2--primary):not(.rq__btn2--danger) { background: var(--mdm-state-hover); }
+  &:active:not(:disabled):not(.rq__btn2--primary):not(.rq__btn2--danger) { background: var(--mdm-state-press); }
   &:disabled { opacity: 0.5; cursor: not-allowed; }
 
   &--primary {
     color: #fff;
     background: var(--mdm-success);
     border-color: transparent;
-    &:hover:not(:disabled) { filter: brightness(1.08); }
+    &:hover:not(:disabled) { background: var(--mdm-success); filter: brightness(1.08); }
+    &:active:not(:disabled) { background: var(--mdm-success); filter: brightness(0.95); }
   }
   &--danger {
     color: #fff;
     background: var(--mdm-danger);
     border-color: transparent;
-    &:hover:not(:disabled) { filter: brightness(1.08); }
+    &:hover:not(:disabled) { background: var(--mdm-danger); filter: brightness(1.08); }
+    &:active:not(:disabled) { background: var(--mdm-danger); filter: brightness(0.95); }
   }
 }
 
 @media (max-width: 720px) {
   .rq__simpanel { width: 100vw; max-width: 100vw; border-left: 0; }
+}
+
+
+/* ── Glass surfaces ───────────────────────────────────────────────────
+   The page carries an ambient brand gradient (see styles.scss), so list
+   cards are translucent and blurred rather than opaque white — they read
+   as panes floating over the wash. `backdrop-filter` degrades gracefully:
+   without it the card is simply a lighter solid, still legible. */
+.rq__table {
+  background: var(--mdm-card-glass);
+  -webkit-backdrop-filter: var(--mdm-glass-blur);
+  backdrop-filter: var(--mdm-glass-blur);
+  border: 1px solid var(--mdm-glass-border);
+  box-shadow: var(--mdm-shadow-lg);
+}
+
+/* Column header: tinted brand band with a lit hairline under it, so the
+   eye lands on the header before the rows. */
+.rq__row--head {
+  position: relative;
+  color: var(--mdm-brand-800);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--mdm-brand-500) 14%, #fff) 0%,
+    color-mix(in srgb, var(--mdm-brand-500) 7%, #fff) 100%
+  );
+  border-bottom: 0;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--mdm-brand-500) 55%, transparent), transparent);
+  }
+}
+
+/* Rows gain a brand edge on hover — motion toward the content, not a
+   flat grey wash. */
+.rq__row:not(.rq__row--head) {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--mdm-accent-grad);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  &:hover::before { opacity: 1; }
+}
+
+
+/* ── Live primary action ──────────────────────────────────────────────
+   Gradient that travels on hover, a sheen that sweeps across once, and a
+   lift with a deepening glow. background-image is restated in :hover
+   because the earlier rule's `background` shorthand would otherwise win
+   and flatten the gradient back. Motion is disabled globally under
+   prefers-reduced-motion (styles.scss). */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+  background-size: 190% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--mdm-brand-600) 85%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, background-position 0.55s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  &:hover:not(:disabled) {
+    filter: none;
+    background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+    background-position: 100% 50%;
+    transform: translateY(-1px);
+    box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--mdm-brand-600) 75%, transparent);
+
+    &::after { animation: btn-sweep 0.75s ease; }
+  }
+
+  &:active:not(:disabled) { transform: translateY(0); }
+}
+
+@keyframes btn-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+
+/* ── Gradient page heading ────────────────────────────────────────── */
+.rq__title {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(100deg, var(--mdm-brand-700), var(--mdm-violet-500) 70%, #ec4899);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+
+  @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+    color: var(--mdm-brand-700);
+  }
+}
+
+
+/* ── Shared list-view theme ───────────────────────────────────────────
+   Cards, headers, filters and secondary buttons are declared identically
+   across Inventory / Requested / Master data / CMS so the four screens
+   read as one product. */
+
+/* Filter inputs were dissolving into the page: near-white fill, a real
+   brand-tinted border and a legible placeholder fix that. */
+.rq__filters input {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 20%, transparent);
+  box-shadow: 0 1px 2px rgba(18, 34, 77, 0.05);
+  color: var(--mdm-text);
+  font-weight: 500;
+
+  &::placeholder {
+    color: color-mix(in srgb, var(--mdm-brand-900) 45%, transparent);
+    font-weight: 500;
+  }
+
+  &:hover { background: rgba(255, 255, 255, 0.96); }
+
+  &:focus {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+  }
+}
+
+/* Secondary buttons: glass, matching the wizard's Back control. */
+.rq__more {
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 22%, transparent);
+  color: var(--mdm-brand-800);
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.9);
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 38%, transparent);
+  }
+}
+
+.rq__table {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.75) inset,
+    0 6px 18px -14px color-mix(in srgb, var(--mdm-brand-900) 55%, transparent);
+}
+
+
+/* ── Flat cards ───────────────────────────────────────────────────────
+   Shadows removed app-wide: with translucent surfaces over the page wash,
+   the drop shadow was the thing making cards read as floating panels. The
+   border and the fill carry the separation instead. */
+.rq__table {
+  box-shadow: none;
+}
+
+
+/* ── Row typography ───────────────────────────────────────────────────
+   The item code was set two sizes smaller than everything beside it, which
+   made the first column read as a footnote rather than the row's identity.
+   It keeps the monospace face (codes are compared character by character)
+   but takes the row's own size. The description carries the row, so it is
+   the one bold thing in it. */
+.rq__row .rq__c--id {
+  font-size: inherit;
+}
+
+.rq__row .rq__c--desc {
+  font-weight: 600;
+  color: var(--mdm-text);
+}
+
+/* ── Nothing leaves its column ──
+   A pill is an inline-flex box, which makes it a single atomic inline
+   glyph as far as the cell around it is concerned. `text-overflow:
+   ellipsis` on the cell cannot reach inside it, so an over-long value was
+   hard-clipped mid-character with its rounded background sliced off --
+   which is exactly what reads as one column's value spilling into the
+   next.
+
+   As an inline-block the pill has its own inline formatting context, so
+   it truncates its own text properly, and `max-width: 100%` keeps it
+   inside the cell whatever the value turns out to be.
+
+   Each cell also keeps a right-hand gutter, so a value that fills its
+   column stops short of the next one rather than butting against it.
+   Widths are border-box, so the gutter comes out of the column instead of
+   adding to it -- the header and the rows stay on exactly the same grid.
+*/
+.rq__pill {
+  display: inline-block;
+  max-width: 100%;
+  /* replaces the flex centring that inline-block cannot do */
+  line-height: 24px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rq__c {
+  padding-right: 12px;
+}
+
+/* ── Push to Oracle ──
+   Sits at the far right of the header, away from the reading order, because
+   it reaches ERP. Two-click: the first arms it, the second sends. Amber
+   while armed, so the state is visible and not just implied by the label. */
+.rq__push {
+  margin-left: auto;
+  align-self: center;
+  height: 34px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mdm-brand-800);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 24%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: #fff;
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 42%, transparent);
+  }
+
+  &:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  &--armed {
+    color: #fff;
+    background: var(--mdm-warning);
+    border-color: transparent;
+  }
+}
+
+/* ── Loading state ───────────────────────────────────────────────── */
+.rq__empty--loading p {
+  color: var(--mdm-text-2);
+}
+
+.rq__spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid color-mix(in srgb, var(--mdm-brand-500) 20%, transparent);
+  border-top-color: var(--mdm-brand-500);
+  border-radius: 50%;
+  animation: rq-spin 0.8s linear infinite;
+}
+
+@keyframes rq-spin {
+  to { transform: rotate(360deg); }
+}
+
+.rq__loadingBar {
+  margin-bottom: 10px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  color: var(--mdm-brand-700);
+  background: var(--mdm-accent-tint);
+  border-radius: var(--mdm-radius-sm);
+}
+
+.rq__table--stale {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+/* ── Datatex: Item type column after Item code ─────────────────────── */
+.rq__table--typed .rq__row {
+  grid-template-columns: 150px 76px minmax(0, 1fr) 110px 150px 220px;
+}
+
+.rq__c--type {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+// The narrow-screen rules hide columns by position; the extra column
+// shifts them by one, so the Datatex table restates which ones go.
+@media (max-width: 900px) {
+  .rq__table--typed .rq__row { grid-template-columns: 140px 70px minmax(0, 1fr) 90px 200px; }
+  .rq__table--typed .rq__c:nth-child(4) { display: revert; }
+  .rq__table--typed .rq__c:nth-child(5) { display: none; }
+}
+
+@media (max-width: 720px) {
+  .rq__table--typed .rq__row { grid-template-columns: 120px 60px minmax(0, 1fr) 1fr; }
+  .rq__table--typed .rq__c:nth-child(3) { display: revert; }
+  .rq__table--typed .rq__c:nth-child(4),
+  .rq__table--typed .rq__c:nth-child(5) { display: none; }
 }

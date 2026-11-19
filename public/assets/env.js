@@ -8,4 +8,6 @@ window.__env = {
   keycloakClientId: 'mdm-web',
   authEnabled: 'true',
   similarityApiBaseUrl: 'http://10.111.0.108:26301',
+  cmsApiBaseUrl: 'https://mdm.interloop.com.pk',
 };
+// apiBaseUrl: 'http://10.111.0.100:27598',

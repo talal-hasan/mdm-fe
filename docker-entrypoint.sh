@@ -10,7 +10,7 @@ set -e
 #
 # Portainer / devops sets these as the service's environment variables:
 #   API_BASE_URL, KEYCLOAK_URL, KEYCLOAK_REALM, KEYCLOAK_CLIENT_ID, AUTH_ENABLED,
-#   SIMILARITY_API_BASE_URL
+#   SIMILARITY_API_BASE_URL, CMS_API_BASE_URL
 #
 # NOTE on KEYCLOAK_URL: it is used TWICE, for two different purposes —
 #  1. Below, to render nginx's /kc/ proxy_pass target (server-to-server,
@@ -21,18 +21,19 @@ set -e
 #     browser->Keycloak cross-origin call, which Keycloak's /token endpoint
 #     does not reliably support with CORS headers for the ROPC login flow.
 
-: "${KEYCLOAK_URL:=http://10.111.0.108:9090}"
+: "${KEYCLOAK_URL:=http://10.111.0.100:9090}"
 
 ENV_FILE=/usr/share/nginx/html/assets/env.js
 
 cat > "$ENV_FILE" <<EOF2
 window.__env = {
-  apiBaseUrl: '${API_BASE_URL:-http://10.111.0.108:8081}',
+  apiBaseUrl: '${API_BASE_URL:-https://mdm.interloop.com.pk}',
   keycloakUrl: '/kc',
   keycloakRealm: '${KEYCLOAK_REALM:-mdm}',
   keycloakClientId: '${KEYCLOAK_CLIENT_ID:-mdm-web}',
   authEnabled: '${AUTH_ENABLED:-true}',
   similarityApiBaseUrl: '${SIMILARITY_API_BASE_URL:-http://10.111.0.108:26301}',
+  cmsApiBaseUrl: '${CMS_API_BASE_URL:-${API_BASE_URL:-https://mdm.interloop.com.pk}}',
 };
 EOF2
 

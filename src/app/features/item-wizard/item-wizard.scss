@@ -337,6 +337,16 @@
   }
 }
 
+/* Component rows in the Review summary — one per line, not comma-joined */
+.wz__slist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 /* preview rail */
 .wz__preview {
   flex: 1;
@@ -456,6 +466,29 @@
 .wz__count {
   font-size: 12px;
   color: var(--mdm-text-3);
+}
+
+/* ── "Still needed" hint beside a disabled Continue ────────────────────
+   A disabled button says something is wrong but not what; on a step with
+   a dozen fields the one still empty is rarely the one the user was just
+   looking at. Same treatment as the CMS wizard's version. */
+.wz__missing {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-right: 14px;
+  font-size: 12px;
+  color: var(--mdm-danger);
+  text-align: right;
+}
+
+.wz__missingLabel {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
 }
 
 .wz__btn {
@@ -858,6 +891,20 @@
   border-radius: var(--mdm-radius-sm);
 }
 
+.wz__editBanner {
+  padding: 10px 16px;
+  margin: 0 24px 10px;
+  font-size: 12.5px;
+  color: var(--mdm-accent);
+  background: var(--mdm-accent-tint);
+  border-radius: var(--mdm-radius-sm);
+
+  &--bad {
+    color: #dc2626;
+    background: rgba(220, 38, 38, 0.08);
+  }
+}
+
 .wz__errorCode {
   font-size: 10px;
   font-weight: 700;
@@ -955,4 +1002,783 @@
 .wz__successActions {
   display: flex;
   gap: 10px;
+}
+
+
+/* ══ Brand treatment ═════════════════════════════════════════════════════
+   The wizard is the product's centrepiece, so it carries the palette
+   hardest: a glass shell over the page wash, a gradient step rail that
+   fills as you advance, and a primary action that glows. Everything below
+   reads from the tokens in styles.scss — no literal hexes. */
+
+/* Step rail — a progress groove the active step sits proud of. */
+.wz__rail {
+  position: relative;
+  padding: 10px 12px;
+  background: var(--mdm-card-grad);
+  -webkit-backdrop-filter: var(--mdm-glass-blur);
+  backdrop-filter: var(--mdm-glass-blur);
+  border: 1px solid var(--mdm-glass-border);
+  border-radius: 999px;
+  box-shadow: var(--mdm-shadow-sm);
+}
+
+.wz__step {
+  &.is-reachable:hover { background: color-mix(in srgb, var(--mdm-brand-500) 8%, transparent); }
+
+  &.is-active {
+    color: var(--mdm-brand-800);
+    background: color-mix(in srgb, var(--mdm-brand-500) 12%, #fff);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mdm-brand-500) 26%, transparent);
+  }
+
+  &.is-done .wz__dot {
+    color: #fff;
+    background: linear-gradient(135deg, var(--mdm-brand-500), var(--mdm-indigo-600));
+    border-color: transparent;
+  }
+
+  &.is-active .wz__dot {
+    color: #fff;
+    background: var(--mdm-accent-grad);
+    border-color: transparent;
+    transform: scale(1.08);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mdm-brand-500) 18%, transparent);
+  }
+}
+
+/* Content panes float over the wash like the list cards do. */
+.wz__panel {
+  position: relative;
+  padding: 22px;
+  background: var(--mdm-card-grad);
+  -webkit-backdrop-filter: var(--mdm-glass-blur);
+  backdrop-filter: var(--mdm-glass-blur);
+  border: 1px solid var(--mdm-glass-border);
+  border-radius: var(--mdm-radius);
+  box-shadow: var(--mdm-shadow-lg);
+}
+
+/* Section heading gets a short brand rule beneath it. */
+.wz__h {
+  position: relative;
+  padding-bottom: 10px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 44px;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--mdm-accent-grad);
+  }
+}
+
+/* Selection cards: lift and light up their top edge on hover. */
+.wz__card {
+  background: var(--mdm-card-grad);
+  -webkit-backdrop-filter: var(--mdm-glass-blur);
+  backdrop-filter: var(--mdm-glass-blur);
+  border-color: var(--mdm-glass-border);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 3px;
+    background: var(--mdm-accent-grad);
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+
+  &:hover {
+    transform: translateY(-2px);
+    background: var(--mdm-card-grad-hover);
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 35%, transparent);
+    box-shadow: var(--mdm-shadow-lg);
+  }
+
+  &:hover::after,
+  &.is-on::after { opacity: 1; }
+
+  &.is-on {
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 55%, transparent);
+    box-shadow: var(--mdm-glow);
+  }
+}
+
+/* Live description rail — pastel tint plus a spectrum cap, so generated
+   output reads as its own kind of surface without going dark. */
+.wz__preview {
+  position: relative;
+  overflow: hidden;
+  background: var(--mdm-pastel-grad);
+  border: 1px solid var(--mdm-glass-border);
+  box-shadow: var(--mdm-shadow-lg);
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 3px;
+    background: var(--mdm-grad-line);
+  }
+
+  .wz__desc { color: var(--mdm-brand-900); font-weight: 600; }
+  .wz__code { color: var(--mdm-brand-700); }
+}
+
+/* Primary action: gradient plus a glow that intensifies on hover. */
+.wz__btn {
+  &--primary {
+    box-shadow: var(--mdm-glow);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: saturate(115%);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--mdm-brand-500) 30%, transparent),
+                  0 14px 34px -10px color-mix(in srgb, var(--mdm-brand-600) 70%, transparent);
+    }
+
+    &:active:not(:disabled) { transform: translateY(0); }
+  }
+}
+
+
+/* ══ Wizard stage ════════════════════════════════════════════════════════
+   The wizard gets a stronger version of the ambient wash than the rest of
+   the app, so the form panel reads as lifted off a lit stage rather than
+   sitting on flat paper. */
+:host {
+  background:
+    radial-gradient(760px 420px at 6% 0%, color-mix(in srgb, var(--mdm-brand-400) 20%, transparent) 0%, transparent 62%),
+    radial-gradient(680px 420px at 98% 8%, color-mix(in srgb, var(--mdm-violet-500) 17%, transparent) 0%, transparent 60%),
+    radial-gradient(720px 460px at 50% 106%, color-mix(in srgb, #14b8a6 12%, transparent) 0%, transparent 62%);
+}
+
+/* The form is the subject of the screen: near-opaque, deeper shadow, and a
+   brand edge down its leading side so it separates from the stage behind. */
+.wz__panel {
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcff 100%);
+  border-color: color-mix(in srgb, var(--mdm-brand-500) 16%, #fff);
+  box-shadow:
+    0 1px 0 #fff inset,
+    0 24px 60px -28px color-mix(in srgb, var(--mdm-brand-900) 55%, transparent);
+}
+
+/* ── Live description rail ───────────────────────────────────────────────
+   Coloured, and visibly alive: the spectrum cap drifts, the label carries a
+   pulsing dot, and the generated description sits on its own tinted card so
+   it reads as output rather than another field. */
+.wz__preview {
+  background:
+    linear-gradient(160deg,
+      color-mix(in srgb, var(--mdm-brand-400) 13%, #fff) 0%,
+      color-mix(in srgb, var(--mdm-violet-500) 11%, #fff) 55%,
+      color-mix(in srgb, #14b8a6 10%, #fff) 100%);
+  border-color: color-mix(in srgb, var(--mdm-brand-500) 20%, #fff);
+
+  &::before {
+    background: var(--mdm-grad-line);
+    background-size: 220% 100%;
+    animation: wz-flow 7s linear infinite;
+  }
+}
+
+@keyframes wz-flow {
+  from { background-position: 0% 50%; }
+  to { background-position: 220% 50%; }
+}
+
+.wz__plabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: var(--mdm-brand-800);
+}
+
+/* Pulse = the preview is tracking the form. Two rings so the resting dot
+   still reads as "on" when the animation is suppressed. */
+.wz__livedot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #16a34a 22%, transparent);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, #16a34a 60%, transparent);
+    animation: wz-pulse 1.9s ease-out infinite;
+  }
+}
+
+@keyframes wz-pulse {
+  0% { transform: scale(0.7); opacity: 0.9; }
+  70% { transform: scale(1.7); opacity: 0; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+
+/* The generated description, on its own card inside the rail. */
+.wz__desc {
+  padding: 12px 14px;
+  border-radius: var(--mdm-radius-sm);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 14%, #fff);
+  box-shadow: 0 6px 18px -14px color-mix(in srgb, var(--mdm-brand-900) 70%, transparent);
+}
+
+.wz__code {
+  padding: 9px 14px;
+  border-radius: var(--mdm-radius-sm);
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 10%, #fff);
+}
+
+.wz__previewPct {
+  font-weight: 700;
+  color: var(--mdm-brand-700);
+}
+
+.wz__bar {
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mdm-brand-500) 12%, transparent);
+}
+
+.wz__fill {
+  background: linear-gradient(90deg, var(--mdm-brand-500), var(--mdm-violet-500) 60%, #ec4899);
+}
+
+
+/* ══ Wizard identity pass ════════════════════════════════════════════════
+   Everything below overrides earlier rules in this file on purpose — it is
+   the last word on the wizard's surfaces, and it keeps the wizard on the
+   same ink as the list headings and the primary buttons. */
+
+/* ── 1. Title: the shared brand ink ──────────────────────────────────── */
+.wz__title {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(100deg, var(--mdm-brand-700), var(--mdm-violet-500) 70%, #ec4899);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+
+  @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+    color: var(--mdm-brand-700);
+  }
+}
+
+/* Context chips: glass, so they sit on the wash rather than on white. */
+.wz__chip {
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border-color: color-mix(in srgb, var(--mdm-brand-500) 18%, transparent);
+  color: var(--mdm-brand-800);
+
+  &--accent {
+    color: #fff;
+    background: linear-gradient(100deg, var(--mdm-brand-600), var(--mdm-violet-500) 75%, #ec4899);
+    border-color: transparent;
+    box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--mdm-violet-500) 80%, transparent);
+  }
+}
+
+/* ── 2. Stepper: shorter, unboxed, drawn as a progress track ──────────
+   The white pill and the pale-blue active box are both gone. Progress now
+   reads from a 2px rule under each step — saturated for steps behind you,
+   faint for those ahead — which is legible against the shell wash without
+   needing a container of its own. */
+.wz__rail {
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.wz__step {
+  position: relative;
+  gap: 7px;
+  padding: 2px 6px 9px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--mdm-brand-900) 12%, transparent);
+    transition: background 0.25s ease;
+  }
+
+  &.is-reachable:hover {
+    background: none;
+
+    .wz__steplabel { color: var(--mdm-brand-700); }
+  }
+
+  &.is-done::after {
+    background: linear-gradient(90deg, var(--mdm-brand-500), var(--mdm-indigo-600));
+  }
+
+  &.is-active {
+    color: var(--mdm-brand-800);
+    background: none;
+    box-shadow: none;
+
+    &::after {
+      background: linear-gradient(90deg, var(--mdm-brand-500), var(--mdm-violet-500) 70%, #ec4899);
+      box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--mdm-violet-500) 90%, transparent);
+    }
+  }
+
+  &.is-active .wz__steplabel {
+    font-weight: 700;
+    color: var(--mdm-brand-800);
+  }
+}
+
+/* Dots shrink; the active one is the only glowing element in the rail. */
+.wz__dot {
+  width: 20px;
+  height: 20px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.72);
+  border-color: color-mix(in srgb, var(--mdm-brand-500) 22%, transparent);
+}
+
+.wz__step.is-active .wz__dot {
+  transform: none;
+  background: linear-gradient(135deg, var(--mdm-brand-500), var(--mdm-violet-500));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-violet-500) 16%, transparent);
+}
+
+.wz__steplabel {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--mdm-brand-900) 62%, transparent);
+}
+
+/* ── 3. The form panel: glass, not a white sheet ─────────────────────── */
+.wz__panel {
+  padding: 22px 24px;
+  background: linear-gradient(
+    170deg,
+    rgba(255, 255, 255, 0.66) 0%,
+    rgba(255, 255, 255, 0.44) 55%,
+    color-mix(in srgb, var(--mdm-violet-500) 7%, rgba(255, 255, 255, 0.4)) 100%
+  );
+  -webkit-backdrop-filter: saturate(165%) blur(20px);
+  backdrop-filter: saturate(165%) blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 20px 55px -30px color-mix(in srgb, var(--mdm-brand-900) 62%, transparent);
+}
+
+/* Heading rule inside the panel picks up the full title gradient. */
+.wz__h {
+  color: var(--mdm-brand-900);
+
+  &::after {
+    width: 52px;
+    background: linear-gradient(90deg, var(--mdm-brand-600), var(--mdm-violet-500) 70%, #ec4899);
+  }
+}
+
+/* ── 4. Footer actions on the same gradient as the title ─────────────── */
+.wz__foot {
+  border-top-color: rgba(255, 255, 255, 0.6);
+}
+
+.wz__btn {
+  /* Secondary (Back): glass rather than a bare outline, so it belongs to
+     the same surface family as the panel. */
+  background: rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border-color: rgba(255, 255, 255, 0.7);
+  color: var(--mdm-brand-800);
+  font-weight: 600;
+
+  &:hover:not(:disabled):not(.wz__btn--primary) {
+    background: rgba(255, 255, 255, 0.78);
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 30%, transparent);
+  }
+
+  &--primary {
+    position: relative;
+    overflow: hidden;
+    color: #fff;
+    border: 0;
+    background-image: linear-gradient(100deg, var(--mdm-brand-600) 0%, var(--mdm-violet-500) 68%, #ec4899 100%);
+    background-size: 190% 100%;
+    background-position: 0% 50%;
+    box-shadow: 0 8px 22px -10px color-mix(in srgb, var(--mdm-violet-500) 85%, transparent);
+    transition: transform 0.18s ease, box-shadow 0.22s ease, background-position 0.55s ease;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+      transform: translateX(-120%);
+      pointer-events: none;
+    }
+
+    &:hover:not(:disabled) {
+      filter: none;
+      background-position: 100% 50%;
+      transform: translateY(-1px);
+      box-shadow: 0 16px 34px -12px color-mix(in srgb, var(--mdm-violet-500) 78%, transparent);
+
+      &::after { animation: btn-sweep 0.75s ease; }
+    }
+
+    &:active:not(:disabled) { transform: translateY(0); }
+  }
+}
+
+@keyframes btn-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+
+/* ══ Card-choice steps (Segment / Type) ══════════════════════════════════
+   These were vertically centred, which pushed the heading down and made a
+   four-card list overflow. Top-aligned now, on a 2x2 grid sized so all four
+   fit without scrolling. */
+.wz__panel--center {
+  min-height: 0;
+  justify-content: flex-start;
+}
+
+.wz__cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 620px;
+  gap: 12px;
+}
+
+.wz__card {
+  min-height: 96px;
+  padding: 18px 20px;
+
+  /* Gradient border: the card paints its own fill to the padding box and
+     the gradient to the border box, so the 1.5px frame is a true gradient
+     rather than a flat approximation of one. */
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.72)) padding-box,
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--mdm-brand-500) 55%, transparent),
+      color-mix(in srgb, var(--mdm-violet-500) 55%, transparent) 60%,
+      color-mix(in srgb, #ec4899 45%, transparent)) border-box;
+
+  &:hover {
+    background:
+      linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.86)) padding-box,
+      linear-gradient(135deg, var(--mdm-brand-500), var(--mdm-violet-500) 60%, #ec4899) border-box;
+  }
+
+  &.is-on {
+    background:
+      linear-gradient(180deg,
+        color-mix(in srgb, var(--mdm-brand-500) 10%, #fff),
+        color-mix(in srgb, var(--mdm-violet-500) 10%, #fff)) padding-box,
+      linear-gradient(135deg, var(--mdm-brand-600), var(--mdm-violet-500) 60%, #ec4899) border-box;
+  }
+}
+
+.wz__cardname {
+  font-weight: 600;
+  color: var(--mdm-brand-900);
+}
+
+
+/* ══ Restraint pass ══════════════════════════════════════════════════════
+   Colour was doing too much work. Fills come off the choice cards (the
+   gradient border alone carries them), every card surface drops its drop
+   shadow, and the preview rail's two values are given the same structure. */
+
+/* ── Choice cards: border only, no tinted fill ───────────────────────── */
+.wz__card {
+  box-shadow: none;
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--mdm-brand-500) 55%, transparent),
+      color-mix(in srgb, var(--mdm-violet-500) 55%, transparent) 60%,
+      color-mix(in srgb, #ec4899 45%, transparent)) border-box;
+
+  &:hover {
+    box-shadow: none;
+    background:
+      linear-gradient(#fff, #fff) padding-box,
+      linear-gradient(135deg, var(--mdm-brand-500), var(--mdm-violet-500) 60%, #ec4899) border-box;
+  }
+
+  &.is-on {
+    box-shadow: none;
+    background:
+      linear-gradient(#fff, #fff) padding-box,
+      linear-gradient(135deg, var(--mdm-brand-600), var(--mdm-violet-500) 60%, #ec4899) border-box;
+  }
+}
+
+/* ── Organizations: two columns, same as the type step ───────────────── */
+.wz__orgList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  max-width: 100%;
+  max-height: 340px;
+  align-content: start;
+}
+
+@media (max-width: 900px) {
+  .wz__orgList { grid-template-columns: 1fr; }
+}
+
+/* ── Flat surfaces ───────────────────────────────────────────────────── */
+.wz__panel,
+.wz__preview,
+.wz__rail {
+  box-shadow: none;
+}
+
+.wz__panel {
+  border-color: color-mix(in srgb, var(--mdm-brand-500) 14%, rgba(255, 255, 255, 0.7));
+}
+
+/* ── Preview rail: Item code presented exactly like Live description ─── */
+.wz__code {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  box-shadow: none;
+}
+
+/* The shared label carries a bottom margin for the rail heading; inside
+   this stacked pair the flex gap already handles the spacing. */
+.wz__code .wz__plabel {
+  margin-bottom: 0;
+}
+
+.wz__codeval {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--mdm-brand-900);
+  letter-spacing: -0.01em;
+}
+
+.wz__desc {
+  box-shadow: none;
+}
+
+/* ══ Review summary grid ══════════════════════════════════════════════════════
+   Same shape as the detail overlay: label stacked over value, several per
+   row. A two-column list of label-left/value-right rows was tall enough to
+   scroll on every item type. */
+.wz__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0;
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 14%, transparent);
+  border-radius: var(--mdm-radius);
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.wz__srow {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 1px;
+  padding: 9px 14px;
+  min-width: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--mdm-brand-500) 10%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--mdm-brand-500) 10%, transparent);
+
+  dt {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--mdm-brand-900) 55%, transparent);
+  }
+
+  dd {
+    margin: 0;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--mdm-brand-900);
+    overflow-wrap: anywhere;
+  }
+}
+
+/* A list-valued row (components) gets the full width — squeezed into one
+   column it would wrap to a dozen lines. */
+.wz__srow:has(.wz__slist) {
+  grid-column: 1 / -1;
+}
+
+
+/* ══ Live rail on brand blue ═════════════════════════════════════════════
+   The rail is the app's one saturated panel. Everything inside it declares
+   its own ink against that blue: the two output blocks stay light cards
+   with dark text, and every label, meter and note around them goes white. */
+.wz__preview {
+  background: linear-gradient(165deg, var(--mdm-brand-600) 0%, var(--mdm-brand-700) 55%, var(--mdm-brand-800) 100%);
+  border-color: color-mix(in srgb, #fff 22%, transparent);
+  color: #eaf0ff;
+}
+
+/* The rail heading — scoped to the toggle so the identically-classed label
+   inside the white Item code card is not caught by it. */
+.wz__preview .wz__previewToggle .wz__plabel {
+  color: #fff;
+}
+
+.wz__preview .wz__previewToggle,
+.wz__preview .wz__previewChevron {
+  color: #fff;
+}
+
+.wz__preview .wz__previewPct {
+  color: #fff;
+}
+
+/* Output blocks stay light so the generated values keep maximum contrast. */
+.wz__preview .wz__desc,
+.wz__preview .wz__code {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: color-mix(in srgb, #fff 40%, transparent);
+}
+
+.wz__preview .wz__desc { color: var(--mdm-brand-900); }
+.wz__preview .wz__code .wz__plabel { color: var(--mdm-brand-700); }
+.wz__preview .wz__codeval { color: var(--mdm-brand-900); }
+
+/* Meter, note and muted text sit directly on the blue. */
+.wz__preview .wz__meterhead,
+.wz__preview .wz__note,
+.wz__preview .wz__muted {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.wz__preview .wz__bar {
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow: none;
+}
+
+.wz__preview .wz__fill {
+  background: linear-gradient(90deg, #7dd3fc, #c4b5fd 55%, #f9a8d4);
+}
+
+/* Suggestion: a light card rather than an amber tint, which had too little
+   contrast against the blue to read as a warning. */
+.wz__preview .wz__suggestion {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid color-mix(in srgb, var(--mdm-warning) 35%, transparent);
+  color: var(--mdm-text);
+}
+
+.wz__preview .wz__suggestionLabel,
+.wz__preview .wz__suggestionCode {
+  color: var(--mdm-warning);
+}
+
+.wz__preview .wz__suggestionText {
+  color: var(--mdm-text);
+}
+
+/* ── Card-step keyboard shortcuts ─────────────────────────────────── */
+.wz__keyhint {
+  margin: -4px 0 14px;
+  font-size: 12px;
+  color: var(--mdm-text-3);
+
+  kbd {
+    display: inline-block;
+    min-width: 18px;
+    padding: 1px 5px;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    color: var(--mdm-text-2);
+    background: var(--mdm-surface-1);
+    border: 1px solid var(--mdm-outline);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+  }
+}
+
+.wz__cardkey {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mdm-brand-700);
+  background: var(--mdm-accent-tint);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 25%, transparent);
+  border-radius: 6px;
+}
+
+.wz__card:focus-visible {
+  outline: 2px solid var(--mdm-brand-500);
+  outline-offset: 2px;
+}
+
+.wz__keyhint--foot {
+  margin: 0;
+  white-space: nowrap;
+
+  @media (max-width: 720px) { display: none; }
+}
+
+/* Steps fixed while editing an existing item (Segment/Organizations/Type). */
+.wz__step.is-locked {
+  cursor: not-allowed;
+  opacity: 0.55;
 }

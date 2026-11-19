@@ -7,6 +7,15 @@ import { datatexEntity, entityByKey, MASTER_DATA, MdEntity } from './master-data
 import { DatatexUggCodeTypes } from './datatex-ugg-code-types';
 import { Lov } from '../item-wizard/lov';
 import {
+  ContentComponentLov,
+  ContentComponentLovBody,
+  ContentComponentLovs,
+  ContentFiber,
+  ContentFiberBody,
+  ContentFibers,
+  ContentLovActionBody,
+} from '../item-wizard/content-master';
+import {
   ApiError,
   CreateStagingLovBody,
   DatatexCreateStagingLovBody,
@@ -53,6 +62,8 @@ export class MasterDataStore {
   private readonly sourceCtx = inject(SourceContext);
   private readonly uggTypes = inject(DatatexUggCodeTypes);
   private readonly lov = inject(Lov);
+  private readonly componentLovs = inject(ContentComponentLovs);
+  private readonly contentFibers = inject(ContentFibers);
 
   private get isDatatex(): boolean {
     return this.sourceCtx.active() === 'datatex-apparel';
@@ -158,6 +169,55 @@ export class MasterDataStore {
       return;
     }
 
+    if (entity.contentFiber) {
+      // Fibers. "Confirmed" is the approved, active list the wizard's
+      // Content column offers; "staging" is every stage, drafts included.
+      try {
+        const approved = await this.contentFibers.list({ isActive: true });
+        this.approvedEntries.update((m) => ({
+          ...m,
+          [key]: approved.map((f) => ({ value: f.fiberName, label: f.fiberName, code: String(f.oid) })),
+        }));
+      } catch (err) {
+        this.loadError.set(this.messageFor(err));
+      }
+
+      try {
+        const stage = this.stageFilter();
+        const pending = await this.contentFibers.list({ includeDrafts: true, ...(stage ? { stage } : {}) });
+        this.pendingEntries.update((m) => ({ ...m, [key]: pending.map(fiberToStagingRow) }));
+      } catch (err) {
+        this.loadError.set(this.messageFor(err));
+      }
+      return;
+    }
+
+    if (entity.componentLovType) {
+      // Certificate / Brand. "Confirmed" is the approved, active values the
+      // item wizard offers; "staging" is every stage, drafts included.
+      try {
+        const approved = await this.componentLovs.list(entity.componentLovType, { isActive: true });
+        this.approvedEntries.update((m) => ({
+          ...m,
+          [key]: approved.map((o) => ({ value: o.lovCode, label: o.description || o.lovCode, code: o.lovCode })),
+        }));
+      } catch (err) {
+        this.loadError.set(this.messageFor(err));
+      }
+
+      try {
+        const stage = this.stageFilter();
+        const pending = await this.componentLovs.list(entity.componentLovType, {
+          includeDrafts: true,
+          ...(stage ? { stage } : {}),
+        });
+        this.pendingEntries.update((m) => ({ ...m, [key]: pending.map(toStagingRow) }));
+      } catch (err) {
+        this.loadError.set(this.messageFor(err));
+      }
+      return;
+    }
+
     try {
       const approved = await this.fetchLovBrowse(entity.lovType!);
       this.approvedEntries.update((m) => ({ ...m, [key]: approved }));
@@ -217,16 +277,107 @@ export class MasterDataStore {
     }
   }
 
+  async createFiber(entity: MdEntity, body: ContentFiberBody): Promise<{ ok: boolean; error?: string }> {
+    try {
+      await this.contentFibers.create(body);
+      await this.reloadEntity(entity.key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: this.messageFor(err) };
+    }
+  }
+
+  async updateFiber(entity: MdEntity, oid: number, body: ContentFiberBody): Promise<{ ok: boolean; error?: string }> {
+    try {
+      await this.contentFibers.update(oid, body);
+      await this.reloadEntity(entity.key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: this.messageFor(err) };
+    }
+  }
+
+  async createComponentLov(entity: MdEntity, body: ContentComponentLovBody): Promise<{ ok: boolean; error?: string }> {
+    try {
+      await this.componentLovs.create(entity.componentLovType!, body);
+      await this.reloadEntity(entity.key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: this.messageFor(err) };
+    }
+  }
+
+  async updateComponentLov(
+    entity: MdEntity,
+    oid: number,
+    body: ContentComponentLovBody,
+  ): Promise<{ ok: boolean; error?: string }> {
+    try {
+      await this.componentLovs.update(oid, body);
+      await this.reloadEntity(entity.key);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: this.messageFor(err) };
+    }
+  }
+
   async submit(entity: MdEntity, oid: number, body: WorkflowActionBody): Promise<{ ok: boolean; error?: string }> {
+    if (entity.contentFiber) {
+      return this.runAction(entity, oid, () => this.fiberAction('submit', oid, body));
+    }
+    if (entity.componentLovType) {
+      return this.runAction(entity, oid, () => this.componentAction('submit', oid, body));
+    }
     return this.runAction(entity, oid, () => this.staging.submit(oid, body));
   }
 
   async approve(entity: MdEntity, oid: number, body: WorkflowActionBody): Promise<{ ok: boolean; error?: string }> {
+    if (entity.contentFiber) {
+      return this.runAction(entity, oid, () => this.fiberAction('approve', oid, body));
+    }
+    if (entity.componentLovType) {
+      return this.runAction(entity, oid, () => this.componentAction('approve', oid, body));
+    }
     return this.runAction(entity, oid, () => this.staging.approve(oid, body));
   }
 
   async reject(entity: MdEntity, oid: number, body: WorkflowActionBody): Promise<{ ok: boolean; error?: string }> {
+    if (entity.contentFiber) {
+      return this.runAction(entity, oid, () => this.fiberAction('reject', oid, body));
+    }
+    if (entity.componentLovType) {
+      return this.runAction(entity, oid, () => this.componentAction('reject', oid, body));
+    }
     return this.runAction(entity, oid, () => this.staging.reject(oid, body));
+  }
+
+  private async fiberAction(
+    verb: 'submit' | 'approve' | 'reject',
+    oid: number,
+    body: WorkflowActionBody,
+  ): Promise<StagingLovItem> {
+    const action: ContentLovActionBody = {
+      employeeCode: body.employeeCode,
+      employeeName: body.employeeName,
+      comments: body.comments,
+    };
+    return fiberToStagingRow(await this.contentFibers[verb](oid, action));
+  }
+
+  // runAction wants a StagingLovItem back, so the component-LOV response is
+  // mapped through the same adapter the list uses.
+  private async componentAction(
+    verb: 'submit' | 'approve' | 'reject',
+    oid: number,
+    body: WorkflowActionBody,
+  ): Promise<StagingLovItem> {
+    const action: ContentLovActionBody = {
+      employeeCode: body.employeeCode,
+      employeeName: body.employeeName,
+      comments: body.comments,
+    };
+    const res = await this.componentLovs[verb](oid, action);
+    return toStagingRow(res);
   }
 
   private async runAction(
@@ -301,4 +452,58 @@ export class MasterDataStore {
     }
     return out;
   }
+}
+
+/**
+ * Adapts a Certificate/Brand row onto the StagingLovItem shape the staging
+ * table renders. `name` is the code — the row's identity and the required
+ * field on create — while `description` keeps its own column.
+ */
+function toStagingRow(o: ContentComponentLov): StagingLovItem {
+  return {
+    oid: o.oid,
+    segmentNo: 0,
+    segmentName: o.lovType,
+    name: o.lovCode,
+    lovCode: o.lovCode,
+    code: null,
+    description: o.description,
+    oidParent: null,
+    yarnGroupOids: [],
+    lovStage: (o.lovStage as StagingLovItem['lovStage']) ?? 'DRAFT',
+    reason: null,
+    isActive: o.isActive,
+    isSync: false,
+    requestedByEmployeeCode: o.createdBy,
+    requestedByEmployeeName: o.createdBy,
+    lastModifiedByEmployeeCode: o.updatedBy,
+    lastModifiedByEmployeeName: o.updatedBy,
+    createdAt: o.createdAt,
+    updatedAt: o.updatedAt,
+  };
+}
+
+/** Adapts a fiber row onto the StagingLovItem shape the staging table
+ *  renders. A fiber is just a name — no code, no parent, no description. */
+function fiberToStagingRow(f: ContentFiber): StagingLovItem {
+  return {
+    oid: f.oid,
+    segmentNo: 0,
+    segmentName: 'Fiber',
+    name: f.fiberName,
+    code: null,
+    description: null,
+    oidParent: null,
+    yarnGroupOids: [],
+    lovStage: (f.lovStage as StagingLovItem['lovStage']) ?? 'DRAFT',
+    reason: null,
+    isActive: f.isActive,
+    isSync: false,
+    requestedByEmployeeCode: f.createdBy,
+    requestedByEmployeeName: f.createdBy,
+    lastModifiedByEmployeeCode: f.updatedBy,
+    lastModifiedByEmployeeName: f.updatedBy,
+    createdAt: f.createdAt,
+    updatedAt: f.updatedAt,
+  };
 }

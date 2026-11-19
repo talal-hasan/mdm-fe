@@ -1,15 +1,37 @@
+@if (sourceCtx.active() === 'cms') {
+  <app-cms-inventory-list />
+} @else {
 <div class="inv">
-  <header class="inv__top">
+  <!-- Filters and actions share one row: the actions sit right, at the
+       same level in the hierarchy as the filters rather than above them. -->
+  <div class="inv__filters">
+    <h1 class="inv__pageTitle">Inventory items</h1>
+    <span class="search-clear">
+      <input #codeInput placeholder="Item code" (input)="onText('itemCode', $any($event.target).value)" />
+      @if (codeInput.value) {
+        <button type="button" class="search-clear__btn" (click)="clearFilter('itemCode', codeInput)" aria-label="Clear">&#10005;</button>
+      }
+    </span>
+    <span class="search-clear">
+      <input #descInput class="inv__desc" placeholder="Search description…" (input)="onText('description', $any($event.target).value)" />
+      @if (descInput.value) {
+        <button type="button" class="search-clear__btn" (click)="clearFilter('description', descInput)" aria-label="Clear">&#10005;</button>
+      }
+    </span>
+    <select class="inv__active" (change)="onActive($any($event.target).value)">
+      <option value="" [selected]="store.query().filters.active == null">Active &amp; inactive</option>
+      <option value="true" [selected]="store.query().filters.active === true">Active only</option>
+      <option value="false" [selected]="store.query().filters.active === false">Inactive only</option>
+    </select>
+
     <div class="inv__actions">
       @if (perms.canAny(createPerms)) {
         <button class="btn btn--primary" type="button" (click)="newItem()">+ New item</button>
       }
       @if (perms.can('item.import')) { <button class="btn" type="button">Import</button> }
       @if (perms.can('item.pushToErp')) { <button class="btn" type="button">ERP push</button> }
-    </div>
-    <div class="inv__topright">
       @if (perms.can('columns.manage')) {
-        <div class="inv__cols">
+        <div class="inv__cols" #colsMenu>
           <button class="iconbtn" type="button" (click)="showCols.set(!showCols())" aria-label="Columns">&#9776;</button>
           @if (showCols()) {
             <div class="inv__colsmenu">
@@ -21,27 +43,23 @@
         </div>
       }
     </div>
-  </header>
-
-  <div class="inv__filters">
-    <input placeholder="Item code" (input)="onText('itemCode', $any($event.target).value)" />
-    <input class="inv__desc" placeholder="Search description…" (input)="onText('description', $any($event.target).value)" />
   </div>
 
   <div class="inv__head">
     <span class="cell cell--code" (click)="store.setSort('itemCode')">Item code &#8645;</span>
+    @if (isDatatex()) { <span class="cell cell--type">Item type</span> }
     <span class="cell cell--desc">Description</span>
-    @if (isVisible('itemType')) { <span class="cell cell--finish">Type</span> }
     @if (isVisible('uom')) { <span class="cell cell--group">UOM</span> }
     @if (isVisible('modified')) { <span class="cell cell--mod" (click)="store.setSort('updatedAt')">Modified &#8645;</span> }
     @if (isVisible('itemStage')) { <span class="cell cell--status">Stage</span> }
+    @if (isVisible('isActive')) { <span class="cell cell--active">Active</span> }
   </div>
 
-  <cdk-virtual-scroll-viewport itemSize="52" class="inv__vp">
+  <cdk-virtual-scroll-viewport itemSize="40" class="inv__vp">
     <div class="inv__row" *cdkVirtualFor="let it of store.items()">
       <span class="cell cell--code inv__link" (click)="openDetail(it.oid)">{{ it.itemCode }}</span>
+      @if (isDatatex()) { <span class="cell cell--type">{{ it.itemTypeCode || '—' }}</span> }
       <span class="cell cell--desc" [title]="it.description">{{ it.description }}</span>
-      @if (isVisible('itemType')) { <span class="cell cell--finish">{{ it.itemType }}</span> }
       @if (isVisible('uom')) { <span class="cell cell--group">{{ it.uom }}</span> }
       @if (isVisible('modified')) {
         <span class="cell cell--mod">{{ it.modified ?? '—' }}</span>
@@ -49,6 +67,11 @@
       @if (isVisible('itemStage')) {
         <span class="cell cell--status">
           <span class="pill" [class]="'pill--' + stageClass(it.itemStage)">{{ it.itemStage }}</span>
+        </span>
+      }
+      @if (isVisible('isActive')) {
+        <span class="cell cell--active">
+          <span class="pill" [class]="'pill--' + (it.isActive ? 'ok' : 'bad')">{{ it.isActive ? 'Active' : 'Inactive' }}</span>
         </span>
       }
     </div>
@@ -77,4 +100,5 @@
 
 @if (selectedOid()) {
   <app-item-detail-panel [oid]="selectedOid()!" (close)="selectedOid.set(null)" />
+}
 }

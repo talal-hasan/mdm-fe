@@ -6,17 +6,65 @@
 @use '@angular/material' as mat;
 
 :root {
-  --mdm-accent:#2563eb; --mdm-page:#f6f7f9; --mdm-card:#fff; --mdm-border:#e6e8ec;
+  /* ── Corporate palette ────────────────────────────────────────────────
+     Anchored on the brand blue already in the product (#2563eb) and
+     extended into a navy→blue→indigo ramp so gradients have somewhere to
+     travel. Swap these five and every gradient, glass surface and accent
+     in the app follows — nothing downstream hardcodes a hex. */
+  --mdm-brand-900:#12224d;
+  --mdm-brand-800:#1a3172;
+  --mdm-brand-700:#1e40af;
+  --mdm-brand-600:#1d4ed8;
+  --mdm-brand-500:#2563eb;
+  --mdm-brand-400:#3b82f6;
+  --mdm-brand-300:#7aa5fb;
+  --mdm-indigo-600:#4f46e5;
+  --mdm-indigo-500:#6366f1;
+  --mdm-violet-500:#7c3aed;
+  --mdm-cyan-400:#22d3ee;
+
+  --mdm-accent:var(--mdm-brand-500); --mdm-page:#f2f5fc; --mdm-card:#fff; --mdm-border:#e6e8ec;
   --mdm-text:#1b1f27; --mdm-text-2:#5a6170; --mdm-text-3:#9098a4;
   --mdm-success:#16a34a; --mdm-success-tint:#e9f7ef;
   --mdm-warning:#d97706; --mdm-warning-tint:#fcf1e2;
   --mdm-radius:12px; --mdm-radius-sm:8px;
-  --mdm-accent-hover:#1d4ed8; --mdm-accent-tint:#eff4ff; --mdm-danger:#dc2626; --mdm-danger-tint:#fcebeb;
+  --mdm-accent-hover:var(--mdm-brand-600); --mdm-accent-tint:#eff4ff; --mdm-danger:#dc2626; --mdm-danger-tint:#fcebeb;
 
-  --mdm-accent-2:#6366f1;
-  --mdm-accent-grad:linear-gradient(135deg, var(--mdm-accent), var(--mdm-accent-2));
+  --mdm-accent-2:var(--mdm-indigo-500);
+  --mdm-accent-grad:linear-gradient(135deg, var(--mdm-brand-500), var(--mdm-indigo-600));
+  /* Deeper, higher-contrast ramp for large surfaces (top bar, hero rails) */
+  --mdm-brand-grad:linear-gradient(120deg, var(--mdm-brand-900) 0%, var(--mdm-brand-700) 42%, var(--mdm-indigo-600) 100%);
+  /* Pastel chrome: light, low-saturation brand tints for large surfaces
+     like the top bar. Deliberately pale enough to carry dark text. */
+  --mdm-pastel-grad:linear-gradient(105deg, #e9eeff 0%, #f1ebfc 32%, #e8f2fe 64%, #e9f8f6 100%);
+  /* Cards are a soft vertical gradient rather than flat white, so they
+     still read as surfaces against the pastel page. */
+  --mdm-card-grad:linear-gradient(180deg, #ffffff 0%, #f6f9ff 100%);
+  /* List cards sit ON the page wash rather than hiding it: translucent,
+     tinted toward brand at the top and violet at the foot, so the ambient
+     gradient reads through the surface instead of being covered by it. */
+  --mdm-card-glass:linear-gradient(
+    165deg,
+    color-mix(in srgb, #fff 82%, transparent) 0%,
+    color-mix(in srgb, var(--mdm-brand-400) 8%, color-mix(in srgb, #fff 74%, transparent)) 45%,
+    color-mix(in srgb, var(--mdm-violet-500) 8%, color-mix(in srgb, #fff 70%, transparent)) 100%
+  );
+  --mdm-card-grad-hover:linear-gradient(180deg, #ffffff 0%, #eef4ff 100%);
+  /* Full-spectrum hairline — the single saturated element in the chrome. */
+  --mdm-grad-line:linear-gradient(90deg, var(--mdm-brand-500) 0%, var(--mdm-violet-500) 26%, #ec4899 50%, #f59e0b 74%, #14b8a6 100%);
+
   --mdm-shadow-sm:0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.10);
   --mdm-shadow-md:0 8px 24px rgba(16,24,40,.10);
+  --mdm-shadow-lg:0 18px 48px -22px rgba(18,34,77,.45);
+  --mdm-glow:0 0 0 1px color-mix(in srgb, var(--mdm-brand-500) 22%, transparent), 0 10px 30px -12px color-mix(in srgb, var(--mdm-brand-600) 45%, transparent);
+
+  /* ── Glass ────────────────────────────────────────────────────────────
+     Cards float over the page gradient rather than sitting on flat white,
+     so they need translucency plus a lit top edge to read as a surface. */
+  --mdm-glass:color-mix(in srgb, #fff 72%, transparent);
+  --mdm-glass-strong:color-mix(in srgb, #fff 86%, transparent);
+  --mdm-glass-border:color-mix(in srgb, var(--mdm-brand-500) 12%, #fff);
+  --mdm-glass-blur:saturate(150%) blur(14px);
 
   /* M3-style surface tonal steps + outline */
   --mdm-surface:#fdfdfe;
@@ -26,6 +74,14 @@
   --mdm-outline-variant:#eceff4;
   --mdm-state-hover:rgba(27,31,39,.06);
   --mdm-state-press:rgba(27,31,39,.10);
+
+  /* Ambient page wash — three brand-tinted pools over a cool base. Fixed
+     attachment so it stays put while inner regions scroll. */
+  --mdm-page-grad:
+    radial-gradient(1200px 640px at 8% -10%, color-mix(in srgb, var(--mdm-brand-400) 13%, transparent) 0%, transparent 60%),
+    radial-gradient(1000px 560px at 96% 2%, color-mix(in srgb, var(--mdm-violet-500) 11%, transparent) 0%, transparent 58%),
+    radial-gradient(900px 620px at 62% 110%, color-mix(in srgb, #14b8a6 9%, transparent) 0%, transparent 60%),
+    linear-gradient(180deg, #fbfcff 0%, #f2f5fc 100%);
 }
 
 html {
@@ -55,7 +111,69 @@ body {
 
   // Reset the user agent margin.
   margin: 0;
-  background: var(--mdm-page);
   height: 100%;
+  // Ambient brand wash behind everything. Painted on body (not the shell)
+  // so it also backs the login screen and any full-page route.
+  background: var(--mdm-page-grad);
+  background-attachment: fixed;
+  background-color: var(--mdm-page);
+}
+
+// Respect a reduced-motion preference everywhere — several surfaces below
+// animate on hover/enter.
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }
 /* You can add global styles to this file, and also import other style files */
+
+/* ── Clearable search inputs ──────────────────────────────────────────
+   Wrap any search/filter <input> in <span class="search-clear">…</span>
+   to get a small ✕ that appears once there's something typed and clears
+   it in one click — shared across every list's filter row (Inventory,
+   Master data, Requested items, CMS) rather than rebuilt per screen.
+   The clear button itself is wired up per-component (it needs to also
+   reset that component's own debounce/store state, not just the DOM
+   value), but the markup/visual chrome lives here once. */
+.search-clear {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+
+  > input {
+    width: 100%;
+    // !important: the input already carries its own component-scoped
+    // padding rule (e.g. .inv__desc, .md__search) at the same 0-1-0
+    // specificity, and source order between global and component styles
+    // isn't reliable enough to count on here.
+    padding-right: 30px !important;
+  }
+}
+
+.search-clear__btn {
+  position: absolute;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--mdm-text-3, #9aa0a6);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+
+  &:hover {
+    color: var(--mdm-text, #1f2937);
+    background: rgba(0, 0, 0, 0.08);
+  }
+}

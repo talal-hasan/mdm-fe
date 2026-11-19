@@ -78,6 +78,11 @@
   }
 }
 
+.ys__option--hl,
+.ys__option--hl:hover {
+  background: var(--mdm-accent-tint);
+}
+
 .ys__code {
   font-size: 11px;
   font-weight: 600;
@@ -93,4 +98,82 @@
   padding: 10px 12px;
   font-size: 12px;
   color: var(--mdm-text-3);
+}
+
+
+/* ── Visible target ───────────────────────────────────────────────────
+   This control sat on a pale fill with a transparent border, which left it
+   invisible against the glass panel — there was nothing to tell the user
+   where to click. It now matches every other field: near-white, a
+   brand-tinted border, and a focus ring. */
+.ys__input {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 26%, transparent);
+  color: var(--mdm-text);
+  font-weight: 500;
+
+  &::placeholder {
+    color: color-mix(in srgb, var(--mdm-brand-900) 45%, transparent);
+    font-weight: 500;
+  }
+
+  &:hover {
+    background: #fff;
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 42%, transparent);
+  }
+
+  &:focus {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+  }
+}
+
+/* ── Start new / copy existing ───────────────────────────────────── */
+.ys__modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ys__mode {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 14px;
+  text-align: left;
+  font: inherit;
+  color: var(--mdm-text);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 26%, transparent);
+  border-radius: var(--mdm-radius-sm);
+  cursor: pointer;
+
+  &:hover {
+    background: #fff;
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 42%, transparent);
+  }
+
+  &.is-on {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+  }
+}
+
+.ys__modename {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ys__modehint {
+  font-size: 11px;
+  color: var(--mdm-text-3);
+}
+
+.ys__note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--mdm-text-2);
 }

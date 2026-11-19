@@ -1,0 +1,338 @@
+/* ── CMS Organizations tab ─────────────────────────────────────────
+   Loaded alongside item-detail-panel.scss, which owns everything the
+   Oracle/Datatex panel and this one share (dp__*). Only what belongs to
+   the CMS organization management lives here. */
+
+// .dp__tabCount now lives in the shared item-detail-panel.scss, loaded
+// alongside this file for every panel — the Colors tab (Oracle/Datatex
+// side) added the same badge this file already had, so one definition
+// covers both rather than two drifting copies.
+
+.org__notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  color: var(--mdm-success);
+  background: var(--mdm-success-tint);
+  border-radius: var(--mdm-radius-sm);
+
+  &--bad {
+    color: var(--mdm-danger);
+    background: var(--mdm-danger-tint);
+  }
+}
+
+.org__noticeClose {
+  margin-left: auto;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  opacity: 0.65;
+
+  &:hover { opacity: 1; }
+}
+
+.org__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.org__barCount {
+  font-size: 12px;
+  color: var(--mdm-text-3);
+}
+
+.org__barPending {
+  color: var(--mdm-warning);
+}
+
+/* ── Buttons ───────────────────────────────────────────────────────
+   The panel has no button scale of its own — the Oracle/Datatex one is
+   read-only — so these define one, sized to sit inside a list row. */
+.org__btn {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--mdm-text);
+  background: var(--mdm-surface-1);
+  border: 1px solid var(--mdm-outline);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, filter 0.15s ease;
+
+  &:hover:not(:disabled) { background: var(--mdm-state-hover); }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  &--primary {
+    color: #fff;
+    background: var(--mdm-accent-grad);
+    border-color: transparent;
+
+    &:hover:not(:disabled) { background: var(--mdm-accent-grad); filter: brightness(1.07); }
+  }
+
+  &--sm {
+    height: 26px;
+    padding: 0 11px;
+    font-size: 11.5px;
+  }
+
+  &--block {
+    width: 100%;
+    justify-content: center;
+    margin-top: 10px;
+  }
+}
+
+.org__linkBtn {
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--mdm-text-3);
+  background: none;
+  border: 0;
+  cursor: pointer;
+
+  &:hover { color: var(--mdm-text); text-decoration: underline; }
+}
+
+/* ── Picker ────────────────────────────────────────────────────────── */
+.org__picker {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: var(--mdm-surface-1);
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius-sm);
+}
+
+.org__pickerHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.org__search {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--mdm-text);
+  background: var(--mdm-surface);
+  border: 1px solid var(--mdm-outline);
+  border-radius: var(--mdm-radius-sm);
+  outline: none;
+  box-sizing: border-box;
+
+  &:focus { border-color: var(--mdm-accent); }
+}
+
+.org__pickList {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  /* Capped so the picker never pushes the attached list off the panel —
+     the point of the tab is to see both at once. */
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius-sm);
+  background: var(--mdm-surface);
+}
+
+.org__pickItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--mdm-outline-variant);
+
+  &:hover { background: var(--mdm-state-hover); }
+
+  input { flex: none; cursor: pointer; }
+}
+
+.org__pickList li:last-child .org__pickItem { border-bottom: 0; }
+
+.org__pickName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Attached rows ─────────────────────────────────────────────────── */
+.org__item {
+  align-items: flex-start;
+}
+
+.org__itemMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.org__itemRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.org__error {
+  font-size: 11px;
+  color: var(--mdm-danger);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Banned chemicals (Attributes tab) ───────────────────────────────
+   The parsed bannedChemicalSelection attribute, rendered as a table
+   instead of the raw JSON that used to be dumped as an attribute value. */
+.dp__banned {
+  margin-top: 18px;
+}
+
+.dp__bannedTitle {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mdm-danger);
+}
+
+.dp__bannedTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: var(--mdm-card);
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius-sm);
+  overflow: hidden;
+
+  th,
+  td {
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--mdm-outline-variant);
+  }
+
+  th {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--mdm-text-2);
+    background: var(--mdm-surface-1);
+  }
+
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.dp__bannedChem {
+  &:not(:last-child) {
+    margin-bottom: 3px;
+  }
+}
+
+.dp__bannedMuted {
+  color: var(--mdm-text-3);
+  font-size: 11px;
+}
+
+/* ── Documents tab upload bar ──────────────────────────────────────── */
+.doc__upload {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.doc__type {
+  height: 32px;
+  min-width: 0;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--mdm-text);
+  background: var(--mdm-surface-1);
+  border: 1px solid var(--mdm-outline);
+  border-radius: 999px;
+  outline: none;
+
+  &:focus {
+    border-color: var(--mdm-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-accent) 12%, transparent);
+  }
+}
+
+/* ── Pending organizations ─────────────────────────────────────────
+   A row still waiting on Oracle is outlined in the accent colour, with a
+   faint tint, so it stands apart from the settled rows -- and it is the
+   only kind of row that carries a Sync button. */
+.org__item--pending {
+  border: 1px solid color-mix(in srgb, var(--mdm-accent) 45%, transparent);
+  box-shadow: inset 3px 0 0 var(--mdm-accent);
+  background: color-mix(in srgb, var(--mdm-accent) 5%, var(--mdm-card));
+}
+
+.org__btn--accent {
+  color: var(--mdm-accent);
+  background: var(--mdm-accent-tint);
+  border-color: color-mix(in srgb, var(--mdm-accent) 45%, transparent);
+}
+
+.org__barActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ── Verify from the panel ─────────────────────────────────────────
+   Sits beside the close button on the Attributes tab. */
+.dp__headActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dp__verifyBtn {
+  height: 30px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--mdm-accent);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: filter 0.12s ease;
+
+  &:hover { filter: brightness(1.08); }
+}

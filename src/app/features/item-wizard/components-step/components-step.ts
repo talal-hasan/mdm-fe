@@ -78,6 +78,8 @@ import { ComponentRow } from '../wizard.types';
                           max="100"
                           class="cs__ratioInput"
                           [value]="row.ratio ?? 0"
+                          [disabled]="idx === 0"
+                          [title]="idx === 0 ? 'Balances automatically to whatever the other rows leave' : ''"
                           (input)="onRatioInput(idx, +$any($event.target).value)"
                         />
                       } @else {
@@ -121,6 +123,7 @@ import { ComponentRow } from '../wizard.types';
               </div>
               <span class="cs__totalLabel" [class.cs__totalLabel--bad]="total() > 100 || total() <= 0">
                 Total: {{ total() }}%
+                @if (rows().length > 1) { <span class="cs__balanceHint">first row balances</span> }
                 @if (total() > 100) { <span class="cs__warn">⚠ Exceeds 100%</span> }
                 @if (total() === 0) { <span class="cs__warn">⚠ Must be > 0</span> }
               </span>
@@ -167,19 +170,10 @@ export class ComponentsStep {
 
   protected remove(index: number): void {
     this.store.removeComponent(index);
-    this.redistributeInnerYarnRatio();
   }
 
   protected onRatioInput(index: number, ratio: number): void {
     this.store.updateComponent(index, { ratio });
   }
 
-  redistributeInnerYarnRatio(): void {
-    const table = this.store.currentConfig()?.componentTable;
-    if (!table?.innerYarnKey) return;
-    const rows = this.rows();
-    if (!rows.length || !rows[0].locked) return;
-    const othersTotal = rows.slice(1).reduce((s, r) => s + (r.ratio || 0), 0);
-    this.store.updateComponent(0, { ratio: Math.max(0, 100 - othersTotal) });
-  }
 }

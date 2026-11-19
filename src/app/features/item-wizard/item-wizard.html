@@ -1,9 +1,18 @@
+@if (sourceCtx.active() === 'cms') {
+  <app-cms-item-wizard />
+} @else {
 <div class="wz">
   <header class="wz__head">
-    <span class="wz__title">New item</span>
+    <span class="wz__title">{{ editingOid() ? 'Edit item' : 'New item' }}</span>
     @if (segment()) { <span class="wz__chip">{{ segment()!.label }}@if (orgSummaryLabel()) { · {{ orgSummaryLabel() }} }</span> }
     @if (selectedType()) { <span class="wz__chip wz__chip--accent">{{ typeLabel() }}</span> }
   </header>
+
+  @if (editLoading()) {
+    <div class="wz__editBanner">Loading item for editing…</div>
+  } @else if (editError()) {
+    <div class="wz__editBanner wz__editBanner--bad">{{ editError() }}</div>
+  }
 
   <ol class="wz__rail">
     @for (s of steps(); track s.id; let i = $index) {
@@ -11,7 +20,10 @@
         class="wz__step"
         [class.is-active]="i === stepIndex()"
         [class.is-done]="i < stepIndex()"
-        [class.is-reachable]="i <= maxReached()"
+        [class.is-reachable]="i <= maxReached() && !isStepLocked(i)"
+        [class.is-locked]="isStepLocked(i)"
+        [attr.title]="isStepLocked(i) ? 'Fixed while editing an existing item' : null"
+        [attr.aria-disabled]="isStepLocked(i) ? 'true' : null"
         (click)="goTo(i)"
       >
         <span class="wz__dot">@if (i < stepIndex()) { &#10003; } @else { {{ i + 1 }} }</span>
@@ -20,17 +32,19 @@
     }
   </ol>
 
-  <div class="wz__body">
-    <section class="wz__main">
+  <div class="wz__body" cdkScrollable>
+    <section class="wz__main" cdkScrollable>
       @for (s of [currentStep()]; track s.id) {
         <div class="wz__panel" [class.wz__panel--center]="isCardStep()">
           @switch (s.kind) {
             @case ('segment') {
               <h2 class="wz__h">Choose business segment</h2>
               <p class="wz__sub">Available organizations depend on your choice.</p>
+              <p class="wz__keyhint">Press <kbd>1</kbd>–<kbd>{{ segments.length }}</kbd> to choose, or use the arrow keys and <kbd>Enter</kbd>.</p>
               <div class="wz__cards">
-                @for (seg of segments; track seg.id) {
-                  <button type="button" class="wz__card" [class.is-on]="segment()?.id === seg.id" (click)="chooseSegment(seg)">
+                @for (seg of segments; track seg.id; let i = $index) {
+                  <button type="button" class="wz__card" [class.is-on]="segment()?.id === seg.id" [attr.aria-keyshortcuts]="i < 9 ? (i + 1) + '' : null" (click)="chooseSegment(seg)">
+                    @if (i < 9) { <span class="wz__cardkey" aria-hidden="true">{{ i + 1 }}</span> }
                     <span class="wz__cardname">{{ seg.label }}</span>
                     <span class="wz__carddesc">{{ seg.hint }}</span>
                   </button>
@@ -73,9 +87,11 @@
               @if (typesLoading()) {
                 <div class="wz__orgLoading">Loading types…</div>
               } @else {
+                <p class="wz__keyhint">Press <kbd>1</kbd>–<kbd>{{ types().length < 9 ? types().length : 9 }}</kbd> to choose, or use the arrow keys and <kbd>Enter</kbd>.</p>
                 <div class="wz__cards">
-                  @for (t of types(); track t.id) {
-                    <button type="button" class="wz__card" [class.is-on]="selectedType() === t.id" (click)="chooseType(t.id)">
+                  @for (t of types(); track t.id; let i = $index) {
+                    <button type="button" class="wz__card" [class.is-on]="selectedType() === t.id" [attr.aria-keyshortcuts]="i < 9 ? (i + 1) + '' : null" (click)="chooseType(t.id)">
+                      @if (i < 9) { <span class="wz__cardkey" aria-hidden="true">{{ i + 1 }}</span> }
                       <span class="wz__cardname">{{ t.label }}</span>
                     </button>
                   }
@@ -106,13 +122,17 @@
               } @else {
                 <h2 class="wz__h">Review &amp; submit</h2>
                 <p class="wz__sub">
-                  @if (isApparel()) {
+                  @if (editingOid()) {
+                    Confirm the details below, then save — the changes are written to this same item.
+                  } @else if (isApparel()) {
                     Confirm the details below, then submit — the item is created as a draft and moved to Requested Items.
                   } @else {
                     Confirm the details below. Item code is assigned on approval; duplicates are checked after submit.
                   }
                 </p>
-                @if (!isApparel()) {
+                <!-- The similarity check runs on create only; an update keeps
+                     the item's stage. -->
+                @if (!isApparel() && !editingOid()) {
                   <div class="wz__threshold">
                     <span class="wz__thresholdIcon">ⓘ</span>
                     <span>
@@ -128,12 +148,19 @@
                     <span>{{ submitError() }}</span>
                   </div>
                 }
-                <div class="wz__reviewdesc">{{ liveDescription() || '—' }}</div>
                 <dl class="wz__summary">
                   @for (row of summary(); track row.label) {
                     <div class="wz__srow">
                       <dt>{{ row.label }}</dt>
-                      <dd>{{ row.value }}</dd>
+                      <dd>
+                        @if (row.items) {
+                          <ul class="wz__slist">
+                            @for (it of row.items; track it) { <li>{{ it }}</li> }
+                          </ul>
+                        } @else {
+                          {{ row.value }}
+                        }
+                      </dd>
                     </div>
                   }
                 </dl>
@@ -163,7 +190,7 @@
 
     <aside class="wz__preview" [class.wz__preview--open]="previewOpen()">
       <button type="button" class="wz__previewToggle" (click)="previewOpen.set(!previewOpen())">
-        <span class="wz__plabel">Live description</span>
+        <span class="wz__plabel"><span class="wz__livedot" aria-hidden="true"></span>Live description</span>
         <span class="wz__previewToggleRight">
           <span class="wz__previewPct">{{ store.completeness() }}%</span>
           <span class="wz__previewChevron">{{ previewOpen() ? '▾' : '▸' }}</span>
@@ -171,7 +198,10 @@
       </button>
       <div class="wz__previewBody">
         <div class="wz__desc">{{ liveDescription() || '—' }}</div>
-        <div class="wz__code"><span>Item code</span><span class="wz__muted">{{ liveItemCode() || 'on approval' }}</span></div>
+        <div class="wz__code">
+          <span class="wz__plabel">Item code</span>
+          <span class="wz__codeval">{{ liveItemCode() || 'on approval' }}</span>
+        </div>
         <div class="wz__meter">
           <div class="wz__meterhead"><span>Completeness</span><span>{{ store.completeness() }}%</span></div>
           <div class="wz__bar"><div class="wz__fill" [style.width.%]="store.completeness()"></div></div>
@@ -190,12 +220,25 @@
 
   @if (!submitResult()?.autoApproved) {
     <footer class="wz__foot">
-      <button type="button" class="wz__btn" (click)="back()">{{ stepIndex() === 0 ? 'Cancel' : 'Back' }}</button>
+      <button type="button" class="wz__btn" (click)="back()">{{ stepIndex() === 0 || (editingOid() && stepIndex() <= firstEditableStep()) ? 'Cancel' : 'Back' }}</button>
       <span class="wz__spacer"></span>
+      @if (missing().length) {
+        <span class="wz__missing">
+          <span class="wz__missingLabel">Still needed</span>
+          {{ missing().join(', ') }}
+        </span>
+      }
       <span class="wz__count">Step {{ stepIndex() + 1 }} of {{ steps().length }}</span>
+      @if (currentStep().kind !== 'segment' && currentStep().kind !== 'type') {
+        <span class="wz__keyhint wz__keyhint--foot"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> {{ currentStep().kind === 'review' ? (editingOid() ? 'save' : 'submit') : 'continue' }}</span>
+      }
       @if (currentStep().kind === 'review') {
         <button type="button" class="wz__btn wz__btn--primary" [disabled]="!allValid() || submitting()" (click)="submit()">
-          {{ submitting() ? 'Submitting…' : 'Submit for approval' }}
+          @if (editingOid()) {
+            {{ submitting() ? 'Saving…' : 'Save changes' }}
+          } @else {
+            {{ submitting() ? 'Submitting…' : 'Submit for approval' }}
+          }
         </button>
       } @else if (currentStep().kind === 'fields' || currentStep().kind === 'components' || currentStep().kind === 'organizations') {
         <button type="button" class="wz__btn wz__btn--primary" [disabled]="!canContinue()" (click)="next()">Continue</button>
@@ -207,6 +250,7 @@
 @if (componentDialogOpen()) {
   <app-component-dialog
     [lockOuterYarnOff]="hideRatioAndOuterYarn()"
+    [remainingRatio]="remainingRatio()"
     (add)="onComponentAdd($event)"
     (cancel)="componentDialogOpen.set(false)"
   />
@@ -215,7 +259,9 @@
 @if (innerDialogOpen()) {
   <app-component-dialog
     [lockOuterYarnOff]="true"
+    [innerYarn]="true"
     (add)="onInnerYarnAdd($event)"
     (cancel)="innerDialogOpen.set(false)"
   />
+}
 }

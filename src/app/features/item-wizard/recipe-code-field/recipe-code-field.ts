@@ -10,16 +10,20 @@ import { FieldDef } from '../wizard.types';
     <div class="rc">
       <div class="rc__row">
         <input class="rc__input" [value]="code()" placeholder="Not generated yet" disabled />
-        <button
-          type="button"
-          class="rc__btn"
-          [disabled]="!recipeTypeCode() || loading()"
-          (click)="generate()"
-        >
-          {{ loading() ? 'Generating…' : 'Generate Recipe No' }}
-        </button>
+        @if (!fromItem()) {
+          <button
+            type="button"
+            class="rc__btn"
+            [disabled]="!recipeTypeCode() || loading()"
+            (click)="generate()"
+          >
+            {{ loading() ? 'Generating…' : 'Generate Recipe No' }}
+          </button>
+        }
       </div>
-      @if (!recipeTypeCode()) {
+      @if (fromItem()) {
+        <p class="rc__hint">The item's existing recipe number. Select a recipe type to generate a new one.</p>
+      } @else if (!recipeTypeCode()) {
         <p class="rc__hint">Select a recipe type first.</p>
       }
     </div>
@@ -37,19 +41,27 @@ export class RecipeCodeField {
   // recipeType select option is picked (option.code -> 'recipeTypeCode')
   protected recipeTypeCode = computed(() => this.store.value('recipeTypeCode') as string | null);
   protected code = computed(() => (this.store.value(this.field().key) as string) ?? '');
+  /** Editing, with the recipe type and number the item was saved with, and
+   *  Recipe type not picked since — nothing to generate. */
+  protected fromItem = computed(() => this.store.value('recipeFromItem') === true && !!this.code());
 
-  // Tracks which recipeTypeCode the currently-shown code was generated for,
-  // so switching recipe type clears the now-stale code rather than leaving
-  // a mismatched value sitting in the field.
-  private generatedFor: string | null = null;
-
+  // A recipe code belongs to the recipe type it was generated for, which is
+  // recorded alongside it (<key>Meta.oidContentRecipeType). Once Recipe type
+  // is changed or cleared, a code for a different type is stale and is
+  // cleared with it. Read from the stored meta rather than remembered here,
+  // so it also covers a code that was copied in (Dyed's source yarn) rather
+  // than generated in this field — the copy brings its matching type along,
+  // so it is kept.
   constructor() {
     effect(() => {
       const current = this.recipeTypeCode();
-      if (this.generatedFor !== null && current !== this.generatedFor) {
+      const code = this.code();
+      const meta = this.store.value(`${this.field().key}Meta`) as { oidContentRecipeType?: number | string | null } | null;
+      const forType = meta?.oidContentRecipeType;
+      if (!code || forType == null) return;
+      if (current == null || String(current) !== String(forType)) {
         this.store.setValue(this.field().key, null);
         this.store.setValue(`${this.field().key}Meta`, null);
-        this.generatedFor = null;
       }
     });
   }
@@ -70,7 +82,6 @@ export class RecipeCodeField {
         oidContentRecipeType: result.oidContentRecipeType,
         recipeSeriesTempOid: result.recipeSeriesTempOid,
       });
-      this.generatedFor = oid;
     } finally {
       this.loading.set(false);
     }

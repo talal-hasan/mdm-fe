@@ -152,7 +152,8 @@
     width: 100%;
     box-sizing: border-box;
     min-width: 0;
-    height: 48px;
+    // Must equal the viewport's itemSize in inventory-list.html.
+    height: 40px;
     border-bottom: 1px solid var(--mdm-outline-variant);
     transition: background 0.1s ease;
 
@@ -225,7 +226,12 @@
     color: var(--mdm-accent);
   }
   &--desc {
-    flex: 1 1 auto;
+    /* `flex: 1 1 0` -- NOT `1 1 auto`. An `auto` basis starts the column
+       at the width of whatever text the cell holds, so each row placed
+       its columns somewhere slightly different and none of them lined up
+       with the header. A zero basis makes the width depend only on the
+       container. */
+    flex: 1 1 0;
     min-width: 0;
     color: var(--mdm-text);
   }
@@ -248,6 +254,10 @@
   &--status {
     width: 120px;
     flex: 0 0 120px;
+  }
+  &--active {
+    width: 90px;
+    flex: 0 0 90px;
   }
 }
 
@@ -273,6 +283,10 @@
   &--muted {
     background: var(--mdm-surface-2);
     color: var(--mdm-text-2);
+  }
+  &--bad {
+    background: var(--mdm-danger-tint);
+    color: var(--mdm-danger);
   }
 }
 
@@ -307,7 +321,9 @@
       filter: brightness(1.07);
       box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
     }
-    &:active { filter: brightness(0.97); }
+    // Background restated: the base :active rule above would otherwise
+    // swap the gradient for the neutral grey while the button is pressed.
+    &:active { background: var(--mdm-accent-grad); filter: brightness(0.97); }
   }
 }
 
@@ -350,4 +366,287 @@
   .cell--mod { display: none; }
   .cell--code { width: 130px; flex: 0 0 130px; }
   .inv__top { flex-wrap: wrap; }
+}
+
+
+/* ── Glass surfaces ───────────────────────────────────────────────────
+   The page carries an ambient brand gradient (see styles.scss), so list
+   cards are translucent and blurred rather than opaque white — they read
+   as panes floating over the wash. `backdrop-filter` degrades gracefully:
+   without it the card is simply a lighter solid, still legible. */
+.inv__vp, .inv__head {
+  background: var(--mdm-card-glass);
+  -webkit-backdrop-filter: var(--mdm-glass-blur);
+  backdrop-filter: var(--mdm-glass-blur);
+  border: 1px solid var(--mdm-glass-border);
+  box-shadow: var(--mdm-shadow-lg);
+}
+
+/* Column header: tinted brand band with a lit hairline under it, so the
+   eye lands on the header before the rows. */
+.inv__head {
+  position: relative;
+  color: var(--mdm-brand-800);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--mdm-brand-500) 14%, #fff) 0%,
+    color-mix(in srgb, var(--mdm-brand-500) 7%, #fff) 100%
+  );
+  border-bottom: 0;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--mdm-brand-500) 55%, transparent), transparent);
+  }
+}
+
+/* Rows gain a brand edge on hover — motion toward the content, not a
+   flat grey wash. */
+.inv__row:not(.inv__row--head) {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--mdm-accent-grad);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  &:hover::before { opacity: 1; }
+}
+
+/* The header and body are one continuous card, so the body keeps no top
+   border — the shorthand above would otherwise re-add it and draw a double
+   line along the seam. */
+.inv__vp { border-top: 0; }
+
+
+/* ── Live primary action ──────────────────────────────────────────────
+   Gradient that travels on hover, a sheen that sweeps across once, and a
+   lift with a deepening glow. background-image is restated in :hover
+   because the earlier rule's `background` shorthand would otherwise win
+   and flatten the gradient back. Motion is disabled globally under
+   prefers-reduced-motion (styles.scss). */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+  background-size: 190% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--mdm-brand-600) 85%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, background-position 0.55s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  &:hover:not(:disabled) {
+    filter: none;
+    background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+    background-position: 100% 50%;
+    transform: translateY(-1px);
+    box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--mdm-brand-600) 75%, transparent);
+
+    &::after { animation: btn-sweep 0.75s ease; }
+  }
+
+  &:active:not(:disabled) { transform: translateY(0); }
+}
+
+@keyframes btn-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+
+/* ── Shared list-view theme ───────────────────────────────────────────
+   Cards, headers, filters and secondary buttons are declared identically
+   across Inventory / Requested / Master data / CMS so the four screens
+   read as one product. */
+
+/* Filter inputs were dissolving into the page: near-white fill, a real
+   brand-tinted border and a legible placeholder fix that. */
+.inv__filters input {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 20%, transparent);
+  box-shadow: 0 1px 2px rgba(18, 34, 77, 0.05);
+  color: var(--mdm-text);
+  font-weight: 500;
+
+  &::placeholder {
+    color: color-mix(in srgb, var(--mdm-brand-900) 45%, transparent);
+    font-weight: 500;
+  }
+
+  &:hover { background: rgba(255, 255, 255, 0.96); }
+
+  &:focus {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+  }
+}
+
+/* Secondary buttons: glass, matching the wizard's Back control. */
+.btn:not(.btn--primary) {
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 22%, transparent);
+  color: var(--mdm-brand-800);
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.9);
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 38%, transparent);
+  }
+}
+
+/* Actions pushed to the trailing edge of the filter row. */
+.inv__filters {
+  align-items: center;
+
+  .inv__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+}
+
+.inv__vp, .inv__head {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.75) inset,
+    0 6px 18px -14px color-mix(in srgb, var(--mdm-brand-900) 55%, transparent);
+}
+
+
+/* ── Flat cards ───────────────────────────────────────────────────────
+   Shadows removed app-wide: with translucent surfaces over the page wash,
+   the drop shadow was the thing making cards read as floating panels. The
+   border and the fill carry the separation instead. */
+.inv__vp, .inv__head {
+  box-shadow: none;
+}
+
+
+/* ── Row typography ───────────────────────────────────────────────────
+   The item code was set two sizes smaller than everything beside it, which
+   made the first column read as a footnote rather than the row's identity.
+   It keeps the monospace face (codes are compared character by character)
+   but takes the row's own size. The description carries the row, so it is
+   the one bold thing in it. */
+.inv__row .cell--code {
+  font-size: inherit;
+}
+
+.inv__row .cell--desc {
+  font-weight: 600;
+  color: var(--mdm-text);
+}
+
+/* ── Header gutter ──
+   The header sits outside the virtual-scroll viewport, so the rows lose
+   the width of the vertical scrollbar and the header does not -- every
+   column after the elastic one ended up offset by exactly that much.
+
+   Giving the header a reserved scrollbar of its own matches it exactly,
+   on every platform, without hard-coding a width that is 15px on Windows
+   and 0 on a Mac with overlay scrollbars. The scrollbar is painted
+   transparent, so it takes up space without being seen. */
+.inv__head {
+  overflow-y: scroll;
+  overflow-x: hidden;
+  scrollbar-color: transparent transparent;
+
+  &::-webkit-scrollbar {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: transparent;
+  }
+}
+
+/* ── Nothing leaves its column ──
+   A pill is an inline-flex box, which makes it a single atomic inline
+   glyph as far as the cell around it is concerned. `text-overflow:
+   ellipsis` on the cell cannot reach inside it, so an over-long value was
+   hard-clipped mid-character with its rounded background sliced off --
+   which is exactly what reads as one column's value spilling into the
+   next.
+
+   As an inline-block the pill has its own inline formatting context, so
+   it truncates its own text properly, and `max-width: 100%` keeps it
+   inside the cell whatever the value turns out to be.
+
+   Each cell also keeps a right-hand gutter, so a value that fills its
+   column stops short of the next one rather than butting against it.
+   Widths are border-box, so the gutter comes out of the column instead of
+   adding to it -- the header and the rows stay on exactly the same grid.
+*/
+.pill {
+  display: inline-block;
+  max-width: 100%;
+  /* replaces the flex centring that inline-block cannot do */
+  line-height: 24px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell {
+  padding-right: 12px;
+}
+
+/* Page title — first item of the filter row, same look as Requested
+   Items' title. */
+.inv__pageTitle {
+  flex: none;
+  margin: 0 6px 0 0;
+  white-space: nowrap;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(100deg, var(--mdm-brand-700), var(--mdm-violet-500) 70%, #ec4899);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+
+  @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+    color: var(--mdm-brand-700);
+  }
+}
+
+/* Active/inactive select: sized to its longest option rather than taking
+   the row's spare width, so title, filters and actions fit one line. */
+.inv__filters .inv__active {
+  flex: 0 0 auto;
+  width: 170px;
+}
+
+/* Datatex item type code (RSY, DSY, FIL…) — short, fixed width. */
+.cell--type {
+  flex: 0 0 76px;
+  width: 76px;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.02em;
 }

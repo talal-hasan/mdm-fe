@@ -1,7 +1,80 @@
+@if (sourceCtx.active() === 'cms') {
+  <app-cms-master-data />
+} @else {
 <div class="md">
-  <header class="md__head">
+  <!-- ── One control bar: identity, view, and the tools that act on it.
+       Previously four stacked bands (title / toggle / tabs / toolbar) that
+       between them pushed the first data row past the fold. -->
+  <header class="md__bar">
     <h1 class="md__title">Master data</h1>
+
+    <div class="md__viewtoggle" role="group" aria-label="View">
+      <button type="button" class="md__viewbtn" [class.is-on]="view() === 'confirmed'" (click)="setView('confirmed')">
+        Confirmed
+        <span class="md__viewhint">Live values, read-only</span>
+      </button>
+      <button type="button" class="md__viewbtn" [class.is-on]="view() === 'staging'" (click)="setView('staging')">
+        Staging
+        <span class="md__viewhint">Draft → review → approve</span>
+      </button>
+      @if (!isDatatex()) {
+        <button type="button" class="md__viewbtn" [class.is-on]="view() === 'mappings'" (click)="setView('mappings')">
+          Mappings
+          <span class="md__viewhint">Count &amp; type by form / group</span>
+        </button>
+      }
+      @if (isDatatex()) {
+        <button type="button" class="md__viewbtn" [class.is-on]="view() === 'hscodes'" (click)="setView('hscodes')">
+          HS codes
+          <span class="md__viewhint">Codes &amp; descriptions</span>
+        </button>
+      }
+    </div>
+
     @if (store.loading()) { <span class="md__loading">Loading…</span> }
+
+    <div class="md__toolbar">
+      @if (view() !== 'mappings') {
+      <span class="search-clear">
+        <input class="md__search" [placeholder]="view() === 'hscodes' ? 'Filter HS code or description…' : 'Filter ' + active().label.toLowerCase() + '…'" [value]="filter()" (input)="onFilterInput($any($event.target).value)" />
+        @if (filter()) {
+          <button type="button" class="search-clear__btn" (click)="onFilterInput('')" aria-label="Clear">&#10005;</button>
+        }
+      </span>
+      }
+
+      @if (view() === 'hscodes') {
+        <button type="button" class="btn" [disabled]="hsLoading()" (click)="loadHsCodes()">{{ hsLoading() ? 'Loading…' : '↻ Refresh' }}</button>
+        @if (canCreate()) {
+          <button type="button" class="btn btn--primary" (click)="openHsAdd()">+ Add HS code</button>
+        }
+      }
+
+      @if (view() !== 'hscodes' && view() !== 'mappings' && importPath() && canReview()) {
+        <button
+          type="button"
+          class="btn md__import"
+          [class.md__import--armed]="importArmed()"
+          [disabled]="importing()"
+          title="Pulls the latest {{ active().label.toLowerCase() }} values from Oracle"
+          (click)="importFromOracle()"
+        >
+          @if (importing()) { Importing… }
+          @else if (importArmed()) { Import now — click to confirm }
+          @else { Sync from Oracle }
+        </button>
+      }
+
+      @if (view() === 'staging') {
+        <select class="md__stagefilter" (change)="onStageFilterChange($any($event.target).value)">
+          <option value="">All stages</option>
+          @for (s of stageOptions; track s) { <option [value]="s" [selected]="store.stageFilter() === s">{{ s }}</option> }
+        </select>
+        @if (canCreate() && !active().addDisabled) {
+          <button type="button" class="btn btn--primary" (click)="openAdd()">+ Add {{ active().label.toLowerCase() }}</button>
+        }
+      }
+    </div>
   </header>
 
   @if (store.loadError()) {
@@ -12,19 +85,113 @@
     <div class="md__banner md__banner--success">{{ notice() }}</div>
   }
 
-  <!-- ── Top-level view toggle ─────────────────────────────────────── -->
-  <div class="md__viewtoggle">
-    <button type="button" class="md__viewbtn" [class.is-on]="view() === 'confirmed'" (click)="setView('confirmed')">
-      Confirmed
-      <span class="md__viewhint">Live values, read-only</span>
-    </button>
-    <button type="button" class="md__viewbtn" [class.is-on]="view() === 'staging'" (click)="setView('staging')">
-      Staging
-      <span class="md__viewhint">Draft → review → approve</span>
-    </button>
-  </div>
+  <!-- ── Datatex HS codes ──────────────────────────────────────────── -->
+  @if (view() === 'hscodes') {
+    @if (hsError()) {
+      <div class="md__banner md__banner--error">{{ hsError() }}</div>
+    }
+    @if (hsLoading() && !hsRows().length) {
+      <div class="md__empty">Loading HS codes…</div>
+    } @else if (!hsGroups().length) {
+      <div class="md__empty">{{ filter() ? 'No HS code matches this filter.' : 'No HS codes yet.' }}</div>
+    } @else {
+      <div class="md__table">
+        <div class="md__row md__row--head">
+          <span class="md__c md__c--code">HS code</span>
+          <span class="md__c md__c--name">Description(s)</span>
+          <span class="md__c md__c--requester">Added by</span>
+          <span class="md__c md__c--mod">Added</span>
+        </div>
+        @for (g of hsGroups(); track g.code) {
+          @for (r of g.rows; track r.oid; let first = $first) {
+            <div class="md__row md__hsrow" [class.md__hsrow--cont]="!first">
+              <span class="md__c md__c--code md__hscode">{{ first ? g.display : '' }}</span>
+              <span class="md__c md__c--name" [title]="r.hsCodeDescription">{{ r.hsCodeDescription || '—' }}</span>
+              <span class="md__c md__c--requester">{{ r.createdBy ? r.createdBy.split('|').pop() : '—' }}</span>
+              <span class="md__c md__c--mod">{{ r.createdAtDisplay || '—' }}</span>
+            </div>
+          }
+        }
+      </div>
+      <footer class="md__foot">
+        <span class="md__count"><strong>{{ hsGroups().length | number }}</strong> HS codes</span>
+      </footer>
+    }
+  }
+
+  <!-- ── Mappings: Count / Count Type -> form + yarn group ─────────── -->
+  @if (view() === 'mappings') {
+    <nav class="md__tabs">
+      <button type="button" class="md__tab" [class.is-on]="mp.kind() === 'count'" (click)="mp.setKind('count')">Count</button>
+      <button type="button" class="md__tab" [class.is-on]="mp.kind() === 'countType'" (click)="mp.setKind('countType')">Count Type</button>
+    </nav>
+
+    <div class="md__mapfilters">
+      <select class="md__input" aria-label="Filter by form" (change)="mp.setFormTypeFilter($any($event.target).value)">
+        <option value="" [selected]="!mp.formTypeFilter()">All forms</option>
+        @for (t of formTypeOptions(); track t.id) {
+          <option [value]="t.id" [selected]="mp.formTypeFilter() === t.id">{{ t.label }}</option>
+        }
+      </select>
+      <select class="md__input" aria-label="Filter by yarn group" (change)="mp.setGroupFilter($any($event.target).value)">
+        <option value="" [selected]="!mp.groupFilter()">All yarn groups</option>
+        @for (g of store.yarnGroups(); track g.oid) {
+          <option [value]="g.oid" [selected]="mp.groupFilter() === '' + g.oid">{{ g.name }}</option>
+        }
+      </select>
+      <input class="md__input" [placeholder]="'Search ' + (mp.kind() === 'count' ? 'count' : 'count type') + ' (OID or name)…'" [value]="mp.searchFilter()" (input)="mp.setSearch($any($event.target).value)" />
+      @if (canReview()) {
+        <button type="button" class="btn btn--primary" (click)="mp.openAdd()">+ Add mapping</button>
+      }
+    </div>
+
+    @if (mp.error()) { <div class="md__banner md__banner--error">{{ mp.error() }}</div> }
+
+    @if (!mp.rows().length) {
+      <div class="md__empty">
+        {{ mp.loading() ? 'Loading…' : 'No mappings found. With no mapping for a form and group, the wizard offers every active value.' }}
+      </div>
+    } @else {
+      <div class="md__table">
+        <div class="md__row md__row--head">
+          <span class="md__c md__c--name">{{ mp.kind() === 'count' ? 'Count' : 'Count type' }}</span>
+          <span class="md__c md__c--ref">Form</span>
+          <span class="md__c md__c--ref">Yarn group</span>
+          <span class="md__c md__c--mod">Modified</span>
+          @if (canReview()) { <span class="md__c md__c--actions">Actions</span> }
+        </div>
+        @for (r of mp.rows(); track r.oid) {
+          <div class="md__row">
+            <span class="md__c md__c--name">{{ mp.valueNameOf(r) }}</span>
+            <span class="md__c md__c--ref">{{ formLabel(r.formType) }}</span>
+            <span class="md__c md__c--ref">{{ r.yarnGroupName || r.oidYarnGroup }}</span>
+            <span class="md__c md__c--mod">{{ fmtDate(r.updatedAt ?? r.createdAt) }}</span>
+            @if (canReview()) {
+              <span class="md__c md__c--actions">
+                <button type="button" class="md__action" (click)="mp.openEdit(r)">Edit</button>
+                <button type="button" class="md__action md__action--bad" (click)="mp.askDelete(r)">Delete</button>
+              </span>
+            }
+          </div>
+        }
+      </div>
+      <footer class="md__foot">
+        <span class="md__count"><strong>{{ mp.total() | number }}</strong> mappings · showing {{ mp.rows().length | number }}</span>
+        <span class="md__footright">
+          @if (mp.hasMore()) {
+            <button type="button" class="btn md__more" [disabled]="mp.loading()" (click)="mp.loadMore()">
+              {{ mp.loading() ? 'Loading…' : 'Load more' }}
+            </button>
+          } @else {
+            <span class="md__end">End of results</span>
+          }
+        </span>
+      </footer>
+    }
+  }
 
   <!-- ── Entity sub-tabs, scoped to the active view ───────────────── -->
+  @if (view() !== 'hscodes' && view() !== 'mappings') {
   <nav class="md__tabs">
     @for (e of (view() === 'confirmed' ? confirmedEntities() : stagingEntities()); track e.key) {
       <button type="button" class="md__tab" [class.is-on]="activeKey() === e.key" (click)="setActive(e.key)">
@@ -32,40 +199,28 @@
       </button>
     }
   </nav>
-
-  <div class="md__toolbar">
-    <input class="md__search" placeholder="Filter {{ active().label.toLowerCase() }}…" [value]="filter()" (input)="onFilterInput($any($event.target).value)" />
-
-    @if (view() === 'staging') {
-      <select class="md__stagefilter" (change)="onStageFilterChange($any($event.target).value)">
-        <option value="">All stages</option>
-        @for (s of stageOptions; track s) { <option [value]="s" [selected]="store.stageFilter() === s">{{ s }}</option> }
-      </select>
-      @if (canCreate()) {
-        <button type="button" class="btn btn--primary" (click)="openAdd()">+ Add {{ active().label.toLowerCase() }}</button>
-      }
-    }
-  </div>
+  }
 
   <!-- ── Confirmed: read-only list ─────────────────────────────────── -->
   @if (view() === 'confirmed') {
     @if (!approvedRowsAll().length) {
       <div class="md__empty">No confirmed {{ active().label.toLowerCase() }} values found.</div>
     } @else {
-      <div class="md__table">
-        <div class="md__row md__row--head">
-          <span class="md__c md__c--name">Name</span>
-          <span class="md__c md__c--code">Code</span>
-        </div>
+      <!-- Two fields per record, so these tile across the width instead
+           of taking one full-width row each. Each tile is self-describing
+           (value, then its code) which is why the column header goes. -->
+      <div class="md__grid">
         @for (v of approvedRows(); track v.code) {
-          <div class="md__row">
-            <span class="md__c md__c--name">{{ v.label }}</span>
-            <span class="md__c md__c--code">{{ v.code }}</span>
+          <div class="md__tile">
+            <span class="md__tilename" [title]="v.label">{{ v.label }}</span>
+            <span class="md__tilecode">{{ v.code }}</span>
           </div>
         }
       </div>
       <footer class="md__foot">
-        <span class="md__count">{{ approvedRowsAll().length }} records · showing {{ approvedRows().length }}</span>
+        <span class="md__count">
+          <strong>{{ approvedRowsAll().length | number }}</strong> records · showing {{ approvedRows().length | number }}
+        </span>
         <span class="md__footright">
           <label class="md__per">Per page
             <select (change)="setApprovedPageSize(+$any($event.target).value)">
@@ -73,7 +228,9 @@
             </select>
           </label>
           @if (approvedHasMore()) {
-            <button type="button" class="btn" (click)="loadMoreApproved()">Load more</button>
+            <button type="button" class="btn md__more" [disabled]="store.loading()" (click)="loadMoreApproved()">
+              {{ store.loading() ? 'Loading…' : 'Load more' }}
+            </button>
           } @else {
             <span class="md__end">End of results</span>
           }
@@ -89,10 +246,12 @@
     } @else {
       <div class="md__table">
         <div class="md__row md__row--head">
-          <span class="md__c md__c--name">Name</span>
+          <span class="md__c md__c--name">{{ nameColumnLabel() }}</span>
           @if (active().fields.some(f => f.type === 'ref')) { <span class="md__c md__c--ref">{{ refEntityLabel() }}</span> }
+          @if (active().fields.some(f => f.key === 'description')) { <span class="md__c md__c--ref">Description</span> }
           @if (active().fields.some(f => f.type === 'yarnGroups')) { <span class="md__c md__c--groups">Yarn groups</span> }
-          <span class="md__c md__c--code">Code</span>
+          @if (active().fields.some(f => f.type === 'formTypes')) { <span class="md__c md__c--groups">Forms</span> }
+          @if (!isContentEntity()) { <span class="md__c md__c--code">Code</span> }
           <span class="md__c md__c--requester">Requested by</span>
           <span class="md__c md__c--mod">Modified</span>
           <span class="md__c md__c--stage">Stage</span>
@@ -109,6 +268,9 @@
             @if (active().fields.some(f => f.type === 'ref')) {
               <span class="md__c md__c--ref">{{ store.refLabel(active().fields[0].ref!, row.oidParent) }}</span>
             }
+            @if (active().fields.some(f => f.key === 'description')) {
+              <span class="md__c md__c--ref" [title]="row.description ?? ''">{{ row.description || '—' }}</span>
+            }
             @if (active().fields.some(f => f.type === 'yarnGroups')) {
               <span class="md__c md__c--groups">
                 @for (oid of row.yarnGroupOids; track oid) {
@@ -116,14 +278,23 @@
                 }
               </span>
             }
-            <span class="md__c md__c--code">{{ row.code ?? '—' }}</span>
+            @if (active().fields.some(f => f.type === 'formTypes')) {
+              <span class="md__c md__c--groups">
+                @for (code of row.formTypes ?? []; track code) {
+                  <span class="md__tag">{{ formLabel(code) }}</span>
+                }
+              </span>
+            }
+            @if (!isContentEntity()) { <span class="md__c md__c--code">{{ row.code ?? '—' }}</span> }
             <span class="md__c md__c--requester">{{ row.requestedByEmployeeName ?? row.requestedByEmployeeCode ?? '—' }}</span>
             <span class="md__c md__c--mod">{{ fmtDate(row.updatedAt) }}</span>
             <span class="md__c md__c--stage">
               <span class="pill" [class]="'pill--' + stageClass(row.lovStage)">{{ row.lovStage }}</span>
             </span>
             <span class="md__c md__c--actions">
-              <button type="button" class="md__action md__action--ghost" (click)="openHistory(row)">History</button>
+              @if (!isContentEntity()) {
+                <button type="button" class="md__action md__action--ghost" (click)="openHistory(row)">History</button>
+              }
               @if (canEditRow(row)) {
                 <button type="button" class="md__action" (click)="openEdit(row)">Edit</button>
               }
@@ -139,7 +310,9 @@
         }
       </div>
       <footer class="md__foot">
-        <span class="md__count">{{ pendingRowsAll().length }} records · showing {{ pendingRows().length }}</span>
+        <span class="md__count">
+          <strong>{{ pendingRowsAll().length | number }}</strong> records · showing {{ pendingRows().length | number }}
+        </span>
         <span class="md__footright">
           <label class="md__per">Per page
             <select (change)="setPendingPageSize(+$any($event.target).value)">
@@ -147,7 +320,9 @@
             </select>
           </label>
           @if (pendingHasMore()) {
-            <button type="button" class="btn" (click)="loadMorePending()">Load more</button>
+            <button type="button" class="btn md__more" [disabled]="store.loading()" (click)="loadMorePending()">
+              {{ store.loading() ? 'Loading…' : 'Load more' }}
+            </button>
           } @else {
             <span class="md__end">End of results</span>
           }
@@ -174,7 +349,40 @@
 
           @switch (f.type) {
             @case ('text') {
-              <input class="md__input" [placeholder]="f.placeholder ?? ''" [value]="(draft()[f.key] ?? '') + ''" (input)="setDraftValue(f.key, $any($event.target).value)" />
+              <!-- Uppercased as it is typed; see setDraftText. -->
+              <input
+                class="md__input"
+                [placeholder]="f.placeholder ?? ''"
+                [value]="(draft()[f.key] ?? '') + ''"
+                (input)="setDraftText(f.key, $any($event.target))"
+              />
+              @if (f.key === identityKey()) {
+                @if (nameMatches().length) {
+                  <div class="md__matches">
+                    <span class="md__matchesLabel">Already exists — use the existing value instead of creating it again:</span>
+                    @for (m of nameMatches(); track m) {
+                      <span class="md__matchChip">{{ m }}</span>
+                    }
+                  </div>
+                }
+                @if (filteredExisting().length) {
+                  <div class="md__existing">
+                    <span class="md__existingLabel">
+                      Existing values ({{ filteredExisting().length }}{{ filteredExisting().length !== existingValues().length ? ' of ' + existingValues().length : '' }})
+                    </span>
+                    <ul class="md__existingList">
+                      @for (v of filteredExisting(); track v.text) {
+                        <li class="md__existingItem" [class.is-exact]="isExactMatch(v.text)">
+                          <span>{{ v.text }}</span>
+                          @if (v.pending) { <span class="md__existingTag">staging</span> }
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                } @else if (existingValues().length && draft()[f.key]) {
+                  <p class="md__existingNone">No existing value matches — this one is new.</p>
+                }
+              }
             }
             @case ('ref') {
               <select class="md__input" (change)="setDraftValue(f.key, $any($event.target).value)">
@@ -183,6 +391,15 @@
                   <option [value]="r.code" [selected]="draft()[f.key] === r.code">{{ r.label }}</option>
                 }
               </select>
+            }
+            @case ('formTypes') {
+              <div class="md__groupgrid">
+                @for (t of formTypeOptions(); track t.id) {
+                  <button type="button" class="md__grouptag" [class.is-on]="isFormTypeSelected(t.id)" (click)="toggleFormType(t.id)">
+                    {{ t.label }}
+                  </button>
+                }
+              </div>
             }
             @case ('yarnGroups') {
               <div class="md__groupgrid">
@@ -207,6 +424,74 @@
   </div>
 }
 
+<!-- ── Mapping add / edit drawer ──────────────────────────────────── -->
+@if (mp.showForm()) {
+  <div class="md__backdrop" (click)="mp.closeForm()">
+    <aside class="md__drawer" (click)="$event.stopPropagation()">
+      <header class="md__drawerhead">
+        <h2>{{ mp.editingOid() != null ? 'Edit' : 'Add' }} {{ mp.kind() === 'count' ? 'count' : 'count type' }} mapping</h2>
+        <button type="button" class="md__close" (click)="mp.closeForm()" aria-label="Close">&#10005;</button>
+      </header>
+
+      <div class="md__drawerbody">
+        @if (mp.formError()) { <div class="md__banner md__banner--error">{{ mp.formError() }}</div> }
+
+        <label class="md__label">Form <span class="md__req">•</span></label>
+        <div class="md__groupgrid">
+          @for (t of formTypeOptions(); track t.id) {
+            <button type="button" class="md__grouptag" [class.is-on]="mp.draft().formType === t.id" (click)="mp.patchDraft({ formType: t.id })">{{ t.label }}</button>
+          }
+        </div>
+
+        <label class="md__label">Yarn group <span class="md__req">•</span></label>
+        <div class="md__groupgrid">
+          @for (g of store.yarnGroups(); track g.oid) {
+            <button type="button" class="md__grouptag" [class.is-on]="mp.draft().oidYarnGroup === '' + g.oid" (click)="mp.patchDraft({ oidYarnGroup: '' + g.oid })">{{ g.name }}</button>
+          }
+        </div>
+
+        <label class="md__label">{{ mp.kind() === 'count' ? 'Count' : 'Count type' }} <span class="md__req">•</span></label>
+        <select class="md__input" (change)="mp.patchDraft({ valueOid: $any($event.target).value })">
+          <option value="" disabled [selected]="!mp.draft().valueOid">Select {{ mp.kind() === 'count' ? 'count' : 'count type' }}…</option>
+          @for (v of mp.valueOptions(); track v.code) {
+            <option [value]="v.code" [selected]="mp.draft().valueOid === v.code">{{ v.name }}</option>
+          }
+        </select>
+      </div>
+
+      <footer class="md__drawerfoot">
+        <button type="button" class="btn" (click)="mp.closeForm()">Cancel</button>
+        <button type="button" class="btn btn--primary" [disabled]="!mp.draftValid() || mp.saving()" (click)="mp.save()">
+          {{ mp.saving() ? 'Saving…' : (mp.editingOid() != null ? 'Save changes' : 'Add mapping') }}
+        </button>
+      </footer>
+    </aside>
+  </div>
+}
+
+<!-- ── Mapping delete confirm ─────────────────────────────────────── -->
+@if (mp.deleteTarget(); as d) {
+  <div class="md__backdrop" (click)="mp.cancelDelete()">
+    <div class="md__dialog" (click)="$event.stopPropagation()">
+      <h2 class="md__dialogtitle">Delete mapping</h2>
+      <p class="md__dialogsub">
+        <strong>{{ mp.valueNameOf(d) }}</strong> will no longer be offered for {{ formLabel(d.formType) }} / {{ d.yarnGroupName || d.oidYarnGroup }}.
+        Only the mapping is deleted, not the {{ mp.kind() === 'count' ? 'count' : 'count type' }} itself.
+      </p>
+      @if (mp.deleteError()) { <div class="md__banner md__banner--error">{{ mp.deleteError() }}</div> }
+      <div class="md__dialogactions">
+        <button type="button" class="btn" (click)="mp.cancelDelete()">Cancel</button>
+        <button type="button" class="btn btn--danger" [disabled]="mp.deleting()" (click)="mp.confirmDelete()">{{ mp.deleting() ? 'Deleting…' : 'Delete' }}</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ── Mappings notice ────────────────────────────────────────────── -->
+@if (mp.notice(); as n) {
+  <div class="md__banner md__banner--success md__mapnotice">{{ n }}</div>
+}
+
 <!-- ── Workflow confirm dialog ────────────────────────────────────── -->
 @if (workflowTarget(); as t) {
   <div class="md__backdrop" (click)="closeWorkflow()">
@@ -217,7 +502,7 @@
       <p class="md__dialogsub">
         <strong>{{ t.row.name }}</strong>
         @if (t.kind === 'submit') { will move to <em>In review</em>. }
-        @if (t.kind === 'approve') { will be approved and synced to Oracle. }
+        @if (t.kind === 'approve') { will be approved@if (!isContentEntity()) { and synced to Oracle}. }
         @if (t.kind === 'reject') { will be sent back for correction. }
       </p>
 
@@ -310,4 +595,59 @@
       </div>
     </aside>
   </div>
+}
+
+@if (hsAddOpen()) {
+  <div class="md__backdrop" (click)="hsAddOpen.set(false)">
+    <aside class="md__drawer" (click)="$event.stopPropagation()">
+      <header class="md__drawerhead">
+        <h2>Add HS code</h2>
+        <button type="button" class="md__close" (click)="hsAddOpen.set(false)" aria-label="Close">&#10005;</button>
+      </header>
+      <div class="md__drawerbody">
+        @if (hsAddError()) { <div class="md__banner md__banner--error">{{ hsAddError() }}</div> }
+
+        <label class="md__label">HS code <span class="md__req">•</span></label>
+        <input
+          class="md__input"
+          inputmode="numeric"
+          maxlength="9"
+          placeholder="0000.0000"
+          [value]="hsDraftCode()"
+          (input)="onHsCodeInput($any($event.target))"
+        />
+        @if (hsDraftCode() && !hsCodeValid()) {
+          <p class="md__hsnote md__hsnote--bad">Use the format 0000.0000 — two blocks of four digits.</p>
+        }
+
+        <label class="md__label">HS description</label>
+        <input
+          class="md__input"
+          placeholder="e.g. POLYESTER FILAMENT YARN"
+          [value]="hsDraftDesc()"
+          (input)="onHsDescInput($any($event.target))"
+        />
+
+        @if (hsExisting().length) {
+          <div class="md__matches">
+            <span class="md__matchesLabel">{{ hsDraftCode() }} already has:</span>
+            @for (d of hsExisting(); track d) { <span class="md__matchChip">{{ d || '(no description)' }}</span> }
+          </div>
+          @if (hsDuplicate()) {
+            <p class="md__hsnote md__hsnote--bad">This code already has this exact description.</p>
+          } @else {
+            <p class="md__hsnote">Saving adds another description to this code.</p>
+          }
+        }
+        <p class="md__hsnote">Added codes are available straight away in every Datatex item form's HS code list.</p>
+      </div>
+      <footer class="md__drawerfoot">
+        <button type="button" class="btn" (click)="hsAddOpen.set(false)">Cancel</button>
+        <button type="button" class="btn btn--primary" [disabled]="!hsCanSave()" (click)="saveHsCode()">
+          {{ hsSaving() ? 'Saving…' : 'Add HS code' }}
+        </button>
+      </footer>
+    </aside>
+  </div>
+}
 }

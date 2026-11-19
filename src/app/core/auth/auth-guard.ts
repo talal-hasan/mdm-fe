@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth';
 import { Permission } from './permission';
+import { homeSection } from './sections';
 import { environment } from '../../../environments/environment';
 
 export const authGuard: CanActivateFn = (route, state) => {
@@ -26,7 +27,11 @@ export const authGuard: CanActivateFn = (route, state) => {
 
   const required: string[] = route.data['roles'] ?? [];
   if (required.length && !perms.canAny(required)) {
-    return router.parseUrl('/forbidden');
+    // Send them to a screen they can open, if there is one, rather than a
+    // dead end -- e.g. a LOV requester following an /inventory link ends
+    // up on Master data.
+    const home = homeSection(perms);
+    return router.parseUrl(home && home.link !== state.url ? home.link : '/forbidden');
   }
   return true;
 };

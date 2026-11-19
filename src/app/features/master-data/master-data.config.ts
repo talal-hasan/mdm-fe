@@ -1,7 +1,9 @@
+import { ContentComponentLovType } from '../item-wizard/content-master';
+
 export interface MdField {
-  key: 'name' | 'oidParent' | 'yarnGroupOids';
+  key: 'name' | 'oidParent' | 'yarnGroupOids' | 'formTypes' | 'lovCode' | 'description';
   label: string;
-  type: 'text' | 'ref' | 'yarnGroups';
+  type: 'text' | 'ref' | 'yarnGroups' | 'formTypes';
   placeholder?: string;
   required: boolean;
   ref?: string; // entity key this references, for type 'ref'
@@ -28,8 +30,22 @@ export interface MdEntity {
    *  filtered by stage (APPROVED vs everything else) — Datatex has no
    *  separate /core/lovs-style browse endpoint the way Oracle does. */
   uggCode?: string;
+  /** CERTIFICATE or BRAND — set instead of segmentName/lovType/
+   *  stagingListType for the two content-component LOVs. These live on
+   *  /core/content-component-lovs rather than /core/staging-lovs: the type
+   *  is a query param, the workflow endpoints take the row oid as a query
+   *  param too, and a row is identified by a code plus a description rather
+   *  than by a name. Oracle only. */
+  componentLovType?: ContentComponentLovType;
+  /** Set for the Fiber entity, which lives on /core/content-master/fibers.
+   *  Same staging flow as the component LOVs, different endpoint — and
+   *  unlike them it takes the row oid in the path. Oracle only. */
+  contentFiber?: boolean;
   /** Content and Ratio are pre-seeded, read-only — no staging workflow. */
   creatable: boolean;
+  /** Listed in Staging, but no new entries can be added from MDM -- rows
+   *  already in staging can still be edited and moved through review. */
+  addDisabled?: boolean;
   fields: MdField[];
 }
 
@@ -41,7 +57,11 @@ export const MASTER_DATA: MdEntity[] = [
     lovType: 'CountType', // NOTE: exact casing required by /core/lovs — not 'COUNTTYPE'
     stagingListType: 'COUNTTYPE', // but /staging-lovs (list) wants plain uppercase
     creatable: true,
-    fields: [{ key: 'name', label: 'Value', type: 'text', required: true, placeholder: 'e.g. NE' }],
+    fields: [
+      { key: 'name', label: 'Value', type: 'text', required: true, placeholder: 'e.g. NE' },
+      { key: 'yarnGroupOids', label: 'Yarn groups', type: 'yarnGroups', required: false },
+      { key: 'formTypes', label: 'Forms', type: 'formTypes', required: false },
+    ],
   },
   {
     key: 'count',
@@ -50,9 +70,13 @@ export const MASTER_DATA: MdEntity[] = [
     lovType: 'COUNT',
     stagingListType: 'COUNT',
     creatable: true,
+    // No Count Type field — a Count entry doesn't need one to be created.
+    // submitAdd() already omits oidParent from the payload when unset, so
+    // dropping the field here has no payload-side effect beyond that.
     fields: [
-      { key: 'oidParent', label: 'Count type', type: 'ref', ref: 'countType', required: true },
       { key: 'name', label: 'Value', type: 'text', required: true, placeholder: 'e.g. 20' },
+      { key: 'yarnGroupOids', label: 'Yarn groups', type: 'yarnGroups', required: false },
+      { key: 'formTypes', label: 'Forms', type: 'formTypes', required: false },
     ],
   },
   {
@@ -74,6 +98,9 @@ export const MASTER_DATA: MdEntity[] = [
     lovType: 'COLOR',
     stagingListType: 'COLOR',
     creatable: true,
+    // Oracle users can't create Colors (business rule); new colors come
+    // from Oracle itself via Sync from Oracle.
+    addDisabled: true,
     fields: [{ key: 'name', label: 'Name', type: 'text', required: true, placeholder: 'e.g. Navy' }],
   },
   {
@@ -103,6 +130,33 @@ export const MASTER_DATA: MdEntity[] = [
     lovType: 'RATIO',
     creatable: false,
     fields: [],
+  },
+  {
+    key: 'fiber',
+    label: 'Fiber',
+    contentFiber: true,
+    creatable: true,
+    fields: [{ key: 'name', label: 'Fiber name', type: 'text', required: true, placeholder: 'e.g. POLYESTER' }],
+  },
+  {
+    key: 'certificate',
+    label: 'Certificate',
+    componentLovType: 'CERTIFICATE',
+    creatable: true,
+    fields: [
+      { key: 'lovCode', label: 'Code', type: 'text', required: true, placeholder: 'e.g. GRS' },
+      { key: 'description', label: 'Description', type: 'text', required: false, placeholder: 'e.g. Global Recycled Standard' },
+    ],
+  },
+  {
+    key: 'brand',
+    label: 'Brand',
+    componentLovType: 'BRAND',
+    creatable: true,
+    fields: [
+      { key: 'lovCode', label: 'Code', type: 'text', required: true, placeholder: 'e.g. LYCRA' },
+      { key: 'description', label: 'Description', type: 'text', required: false, placeholder: 'e.g. LYCRA brand elastane' },
+    ],
   },
 ];
 

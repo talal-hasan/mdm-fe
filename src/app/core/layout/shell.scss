@@ -2,37 +2,60 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: var(--mdm-page);
+  /* Transparent: the ambient brand wash is painted on <body>, and every
+     glass surface in the app composites over it. Giving the shell its own
+     flat background would hide it. */
+  background: transparent;
   color: var(--mdm-text);
 }
 
 /* ── M3 top app bar ─────────────────────────────────────────────── */
 .bar {
+  /* Bar-local palette. The bar is a PALE surface, so controls inside take
+     dark ink and white fills — kept as bar-scoped variables so the whole
+     bar can be re-themed from these six lines. */
+  --bar-fg: #1d2433;
+  --bar-fg-2: color-mix(in srgb, #1d2433 66%, transparent);
+  --bar-fg-3: color-mix(in srgb, #1d2433 45%, transparent);
+  --bar-fill: color-mix(in srgb, #fff 62%, transparent);
+  --bar-fill-2: color-mix(in srgb, #fff 85%, transparent);
+  --bar-line: color-mix(in srgb, var(--mdm-brand-500) 14%, transparent);
+
   position: relative;
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: 16px;
   height: 64px;
   padding: 0 24px;
-  background: linear-gradient(
-    120deg,
-    color-mix(in srgb, var(--mdm-accent) 5%, var(--mdm-surface)) 0%,
-    var(--mdm-surface) 35%,
-    color-mix(in srgb, var(--mdm-accent-2) 5%, var(--mdm-surface)) 100%
-  );
-  border-bottom: 1px solid var(--mdm-outline-variant);
+  color: var(--bar-fg);
+  background: var(--mdm-pastel-grad);
+  border-bottom: 1px solid color-mix(in srgb, var(--mdm-brand-500) 12%, transparent);
+  box-shadow: 0 6px 22px -18px rgba(23, 37, 84, 0.5);
 
-  &::after {
+  /* Spectrum rule across the very top — the one saturated element in the
+     chrome, and what keeps a pale bar from reading as unfinished. */
+  &::before {
     content: '';
     position: absolute;
     left: 0;
     right: 0;
-    bottom: -1px;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--mdm-accent) 45%, transparent) 30%, color-mix(in srgb, var(--mdm-accent-2) 45%, transparent) 70%, transparent);
-    opacity: 0.6;
+    top: 0;
+    height: 3px;
+    background: var(--mdm-grad-line);
     pointer-events: none;
   }
+
+  /* Faint bloom under the brand, so the pale field isn't perfectly even. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(620px 140px at 16% 120%, color-mix(in srgb, var(--mdm-brand-400) 14%, transparent), transparent 70%);
+    pointer-events: none;
+  }
+
+  > * { position: relative; z-index: 1; }
 }
 
 .bar__brand {
@@ -46,7 +69,7 @@
   text-decoration: none;
   transition: background 0.15s ease;
 
-  &:hover { background: var(--mdm-state-hover); }
+  &:hover { background: var(--bar-fill); }
 }
 
 .bar__logo {
@@ -58,16 +81,16 @@
   font-size: 14px;
   font-weight: 600;
   color: #fff;
-  background: var(--mdm-accent-grad);
+  background: linear-gradient(135deg, var(--mdm-brand-500), var(--mdm-violet-500));
   border-radius: 10px;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--mdm-violet-500) 75%, transparent);
 }
 
 .bar__brandtext {
   font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--mdm-text);
+  letter-spacing: 0.02em;
+  color: var(--bar-fg);
 }
 
 /* ── Sliding nav — M3 tonal container with segmented pills ──────── */
@@ -86,15 +109,15 @@
   width: 36px;
   height: 36px;
   font-size: 18px;
-  color: var(--mdm-text-2);
+  color: var(--bar-fg-2);
   background: transparent;
   border: 0;
   border-radius: 50%;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 
-  &:hover:not(:disabled) { background: var(--mdm-state-hover); }
-  &:active:not(:disabled) { background: var(--mdm-state-press); }
+  &:hover:not(:disabled) { background: var(--bar-fill); color: var(--bar-fg); }
+  &:active:not(:disabled) { background: var(--bar-fill-2); }
   &:disabled { opacity: 0.3; cursor: default; }
 }
 
@@ -102,7 +125,8 @@
   width: 460px;
   max-width: 52vw;
   overflow: hidden;
-  background: var(--mdm-surface-2);
+  background: color-mix(in srgb, #fff 55%, transparent);
+  border: 1px solid var(--bar-line);
   border-radius: 999px;
   padding: 4px;
 }
@@ -124,20 +148,20 @@
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
-    color: var(--mdm-text-2);
+    color: var(--bar-fg-2);
     text-decoration: none;
     border-radius: 999px;
     transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 
     &:hover:not(.is-active) {
-      color: var(--mdm-text);
-      background: var(--mdm-state-hover);
+      color: var(--bar-fg);
+      background: var(--bar-fill);
     }
 
     &.is-active {
-      color: var(--mdm-accent);
-      background: var(--mdm-card);
-      box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+      color: #fff;
+      background: var(--mdm-accent-grad);
+      box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--mdm-brand-600) 80%, transparent);
       font-weight: 600;
     }
   }
@@ -157,8 +181,8 @@
   padding: 3px;
   gap: 2px;
   border-radius: 999px;
-  background: var(--mdm-surface-1);
-  border: 1px solid var(--mdm-outline-variant);
+  background: color-mix(in srgb, #fff 55%, transparent);
+  border: 1px solid var(--bar-line);
 }
 
 .bar__sourceBtn {
@@ -166,18 +190,20 @@
   font: inherit;
   font-size: 12px;
   font-weight: 500;
-  color: var(--mdm-text-2);
+  color: var(--bar-fg-2);
   background: none;
   border: 0;
   border-radius: 999px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 
-  &:hover { color: var(--mdm-text); }
+  &:hover { color: var(--bar-fg); }
 
   &.is-active {
     color: #fff;
     background: var(--mdm-accent-grad);
+    font-weight: 600;
+    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--mdm-brand-600) 80%, transparent);
   }
 }
 
@@ -188,15 +214,35 @@
   width: 40px;
   height: 40px;
   font-size: 17px;
-  color: var(--mdm-text-2);
+  color: var(--bar-fg-2);
   background: transparent;
   border: 0;
   border-radius: 50%;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, width 0.18s ease;
 
-  &:hover { background: var(--mdm-state-hover); color: var(--mdm-text); }
-  &:active { background: var(--mdm-state-press); }
+  &:hover { background: var(--bar-fill); color: var(--bar-fg); }
+  &:active { background: var(--bar-fill-2); }
+}
+
+/* Sign-out arms on first click; the armed state is deliberately loud. */
+.bar__icon--signout {
+  &:hover { background: var(--mdm-danger-tint); color: var(--mdm-danger); }
+
+  &.is-armed {
+    width: auto;
+    padding: 0 14px;
+    border-radius: 999px;
+    color: #fff;
+    background: linear-gradient(135deg, #e11d48, var(--mdm-danger));
+    box-shadow: 0 6px 18px -6px rgba(220, 38, 38, 0.8);
+  }
+}
+
+.bar__signoutText {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .bar__user {
@@ -205,13 +251,13 @@
   gap: 9px;
   padding: 4px 14px 4px 4px;
   border-radius: 999px;
-  background: var(--mdm-surface-1);
-  border: 1px solid var(--mdm-outline-variant);
+  background: color-mix(in srgb, #fff 62%, transparent);
+  border: 1px solid var(--bar-line);
   transition: background 0.15s ease, border-color 0.15s ease;
 
   &:hover {
-    background: var(--mdm-surface-2);
-    border-color: var(--mdm-outline);
+    background: color-mix(in srgb, #fff 88%, transparent);
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 28%, transparent);
   }
 }
 
@@ -224,8 +270,9 @@
   font-size: 12px;
   font-weight: 600;
   color: #fff;
-  background: var(--mdm-accent-grad);
+  background: linear-gradient(135deg, var(--mdm-brand-500), var(--mdm-violet-500));
   border-radius: 50%;
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--mdm-violet-500) 70%, transparent);
 }
 
 .bar__meta {
@@ -237,12 +284,12 @@
 .bar__name {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--mdm-text);
+  color: var(--bar-fg);
 }
 
 .bar__role {
   font-size: 11px;
-  color: var(--mdm-text-3);
+  color: var(--bar-fg-3);
 }
 
 .content {

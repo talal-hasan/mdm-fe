@@ -1,7 +1,23 @@
+@if (sourceCtx.active() === 'cms') {
+  <app-cms-inventory-list mode="requested" />
+} @else {
 <div class="rq">
   <header class="rq__head">
     <h1 class="rq__title">Requested items</h1>
-    <span class="rq__count">{{ store.total() }} total</span>
+    @if (sourceCtx.active() !== 'datatex-apparel' && canReview()) {
+      <button
+        type="button"
+        class="rq__push"
+        [class.rq__push--armed]="pushArmed()"
+        [disabled]="pushing()"
+        title="Sends every approved item that has not reached Oracle yet"
+        (click)="pushToOracle()"
+      >
+        @if (pushing()) { Pushing… }
+        @else if (pushArmed()) { Push now — click to confirm }
+        @else { Push approved to Oracle }
+      </button>
+    }
   </header>
 
   <!-- Explains the auto-approve threshold so reviewers know why an item
@@ -22,14 +38,40 @@
   }
 
   <div class="rq__filters">
-    <input placeholder="Item code" (input)="onText('itemCode', $any($event.target).value)" />
-    <input class="rq__descInput" placeholder="Search description…" (input)="onText('description', $any($event.target).value)" />
+    <span class="search-clear">
+      <input #rqCodeInput placeholder="Item code" (input)="onText('itemCode', $any($event.target).value)" />
+      @if (rqCodeInput.value) {
+        <button type="button" class="search-clear__btn" (click)="clearFilter('itemCode', rqCodeInput)" aria-label="Clear">&#10005;</button>
+      }
+    </span>
+    <span class="search-clear">
+      <input #rqDescInput class="rq__descInput" placeholder="Search description…" (input)="onText('description', $any($event.target).value)" />
+      @if (rqDescInput.value) {
+        <button type="button" class="search-clear__btn" (click)="clearFilter('description', rqDescInput)" aria-label="Clear">&#10005;</button>
+      }
+    </span>
   </div>
 
-  @if (store.items().length) {
-    <div class="rq__table">
+  @if (store.loading() && store.items().length) {
+    <!-- A filter/sort reload with rows already on screen: keep them visible,
+         but say a new list is on its way. -->
+    <div class="rq__loadingBar" role="status">Loading items…</div>
+  }
+
+  @if (!store.loaded() || (store.loading() && !store.items().length)) {
+    <div class="rq__empty rq__empty--loading" role="status" aria-live="polite">
+      <span class="rq__spinner" aria-hidden="true"></span>
+      <p>Loading items, please wait…</p>
+    </div>
+  } @else if (store.items().length) {
+    <div
+      class="rq__table"
+      [class.rq__table--stale]="store.loading()"
+      [class.rq__table--typed]="sourceCtx.active() === 'datatex-apparel'"
+    >
       <div class="rq__row rq__row--head">
         <span class="rq__c rq__c--id">Item code</span>
+        @if (sourceCtx.active() === 'datatex-apparel') { <span class="rq__c rq__c--type">Item type</span> }
         <span class="rq__c rq__c--desc">Description</span>
         <span class="rq__c">Stage</span>
         <span class="rq__c">Modified</span>
@@ -38,6 +80,7 @@
       @for (it of store.items(); track it.oid) {
         <div class="rq__row">
           <span class="rq__c rq__c--id rq__link" (click)="openDetail(it.oid)">{{ it.itemCode || 'On approval' }}</span>
+          @if (sourceCtx.active() === 'datatex-apparel') { <span class="rq__c rq__c--type">{{ it.itemTypeCode || '—' }}</span> }
           <span class="rq__c rq__c--desc" [title]="it.description">{{ it.description || '—' }}</span>
           <span class="rq__c"><span class="rq__stage">{{ it.itemStage }}</span></span>
           <span class="rq__c">{{ it.modified ?? '—' }}</span>
@@ -168,4 +211,5 @@
       </div>
     </div>
   </div>
+}
 }

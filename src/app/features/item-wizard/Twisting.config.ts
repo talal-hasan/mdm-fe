@@ -11,6 +11,10 @@ function describe(v: FormSnapshot): string {
 export const TWISTING_CONFIG: YarnTypeConfig = {
   id: 'TWISTED',
   label: 'Doubling/Twisting/Intermingling',
+  // Details first, then Components (business request). Components used to
+  // come first because HS Code's Apply at the end of Details needed them;
+  // this form no longer has an HS Code (see the end of fields), so nothing
+  // on Details depends on the components any more.
   steps: [
     { id: 'details', title: 'Details' },
     { id: 'components', title: 'Components', kind: 'components' },
@@ -22,7 +26,7 @@ export const TWISTING_CONFIG: YarnTypeConfig = {
     editable: true,
   },
   fields: [
-    { key: 'process', label: 'Process', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'process', strategy: 'static' } },
+    { key: 'process', label: 'Process', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'process', strategy: 'static' }, allowValues: ['TWD', 'IMG', 'DUBL'] },
     { key: 'uom', label: 'UOM', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'uom', strategy: 'static' } },
 
     { key: 'buyer', label: 'Buyer', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'buyer', strategy: 'static' } },
@@ -36,6 +40,27 @@ export const TWISTING_CONFIG: YarnTypeConfig = {
     { key: 'finish', label: 'Finish', control: 'radio', step: 'details', required: true, lov: { key: 'finish', strategy: 'static' } },
     { key: 'isTraceable', label: 'Is traceable', control: 'toggle', step: 'details', width: 'half' },
 
-    { key: 'hsCode', label: 'HS Code', control: 'hscode', step: 'details' },
+    // Source is always Local on this form. The business asked for it to be
+    // set rather than chosen ("auto-update Source as LC"), so it is derived
+    // and locked rather than offered. Hidden because there is no decision
+    // to present -- it still reaches both the preview and the create call
+    // through effective(), which is what puts LC in the generated
+    // description and the ERP payload.
+    //
+    // 'Local' is the InventoryItemOpenRequest.yarnSource enum member; LC is
+    // the business's name for the same thing.
+    {
+      key: 'source',
+      label: 'Source',
+      control: 'text',
+      step: 'details',
+      visibleWhen: () => false,
+      derive: () => ({ value: 'Local', lock: true }),
+    },
+
+    // No HS Code on this form -- per business request, removed entirely
+    // for Doubling/Twisting/Intermingling (unlike Covering's earlier
+    // "reposition, don't remove" UAT point, this is a later, explicit ask
+    // to drop it, not relocate it).
   ],
 };

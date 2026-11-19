@@ -1,0 +1,515 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 20px 24px;
+  font-size: 13px;
+  color: var(--mdm-text);
+}
+
+.md {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.md__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.md__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.md__loading {
+  font-size: 12px;
+  color: var(--mdm-text-3);
+}
+
+.md__banner {
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  border-radius: var(--mdm-radius-sm);
+
+  &--error {
+    color: var(--mdm-danger);
+    background: var(--mdm-danger-tint);
+    border: 1px solid color-mix(in srgb, var(--mdm-danger) 25%, transparent);
+  }
+
+  &--success {
+    color: var(--mdm-success);
+    background: var(--mdm-success-tint);
+    border: 1px solid color-mix(in srgb, var(--mdm-success) 25%, transparent);
+  }
+}
+
+.md__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: var(--mdm-surface-2);
+  border-radius: 999px;
+  width: fit-content;
+}
+
+.md__tab {
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mdm-text-2);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+
+  &:hover:not(.is-on) {
+    background: var(--mdm-state-hover);
+    color: var(--mdm-text);
+  }
+
+  &.is-on {
+    color: var(--mdm-accent);
+    background: var(--mdm-card);
+    box-shadow: var(--mdm-shadow-sm);
+  }
+}
+
+.md__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.md__form--grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(160px, 1fr));
+  align-items: center;
+  gap: 10px;
+
+  .btn {
+    grid-column: span 1;
+    justify-self: start;
+  }
+}
+
+.md__input {
+  height: 40px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--mdm-text);
+  background: var(--mdm-surface-1);
+  border: 1px solid var(--mdm-outline);
+  border-radius: var(--mdm-radius-sm);
+  outline: none;
+  box-sizing: border-box;
+  width: 100%;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &::placeholder {
+    color: var(--mdm-text-3);
+  }
+  &:hover {
+    background: var(--mdm-surface-2);
+  }
+  &:focus {
+    background: var(--mdm-card);
+    border-color: var(--mdm-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-accent) 12%, transparent);
+  }
+}
+
+.md__input--wide {
+  grid-column: span 2;
+}
+
+.md__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--mdm-text-2);
+}
+
+.md__fileBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mdm-accent);
+  background: var(--mdm-accent-tint);
+  border: 1px dashed var(--mdm-accent);
+  border-radius: var(--mdm-radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.md__note {
+  margin: -6px 0 14px;
+  font-size: 11.5px;
+  color: var(--mdm-text-3);
+}
+
+.md__table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--mdm-card);
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius);
+  overflow: hidden;
+}
+
+.md__tableBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mdm-outline) transparent;
+}
+
+.md__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  min-height: 38px;
+  border-bottom: 1px solid var(--mdm-outline-variant);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &--head {
+    height: 44px;
+    min-height: 44px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--mdm-text-2);
+    background: var(--mdm-surface-1);
+  }
+}
+
+.md__c {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 6px 0;
+
+  &--name {
+    flex: 1.4;
+    min-width: 0;
+    font-weight: 500;
+  }
+  &--sync {
+    flex: 0 0 130px;
+  }
+  &--code {
+    flex: 0 0 110px;
+  }
+  &--mod {
+    flex: 0 0 120px;
+    color: var(--mdm-text-2);
+  }
+  &--group {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  &--actions {
+    flex: 0 0 300px;
+    white-space: normal;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.md__syncerr {
+  font-size: 11px;
+  color: var(--mdm-danger);
+}
+
+.md__empty {
+  padding: 40px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--mdm-text-3);
+}
+
+.md__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.md__count {
+  font-size: 12px;
+  color: var(--mdm-text-3);
+}
+
+.md__footright {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.md__end {
+  font-size: 12px;
+  color: var(--mdm-text-3);
+}
+
+.md__per {
+  font-size: 12px;
+  color: var(--mdm-text-2);
+
+  select {
+    height: 32px;
+    margin-left: 8px;
+    padding: 0 8px;
+    font: inherit;
+    font-size: 12px;
+    background: var(--mdm-surface-1);
+    border: 1px solid var(--mdm-outline);
+    border-radius: 8px;
+    outline: none;
+
+    &:focus {
+      border-color: var(--mdm-accent);
+    }
+  }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border-radius: 8px;
+
+  &--ok {
+    background: var(--mdm-success-tint);
+    color: var(--mdm-success);
+  }
+  &--warn {
+    background: var(--mdm-warning-tint);
+    color: var(--mdm-warning);
+  }
+  &--muted {
+    background: var(--mdm-surface-2);
+    color: var(--mdm-text-2);
+  }
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 20px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mdm-text);
+  background: transparent;
+  border: 1px solid var(--mdm-outline);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    background: var(--mdm-state-hover);
+  }
+  &:active {
+    background: var(--mdm-state-press);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    color: #fff;
+    background: var(--mdm-accent-grad);
+    border-color: transparent;
+    box-shadow: 0 1px 3px rgba(37, 99, 235, 0.3);
+
+    &:hover {
+      filter: brightness(1.07);
+    }
+  }
+
+  &--sm {
+    height: 30px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  &--danger {
+    color: var(--mdm-danger);
+    border-color: color-mix(in srgb, var(--mdm-danger) 40%, transparent);
+
+    &:hover {
+      background: var(--mdm-danger-tint);
+    }
+  }
+}
+
+
+/* ── Live primary action ──────────────────────────────────────────────
+   Gradient that travels on hover, a sheen that sweeps across once, and a
+   lift with a deepening glow. background-image is restated in :hover
+   because the earlier rule's `background` shorthand would otherwise win
+   and flatten the gradient back. Motion is disabled globally under
+   prefers-reduced-motion (styles.scss). */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+  background-size: 190% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--mdm-brand-600) 85%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, background-position 0.55s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  &:hover:not(:disabled) {
+    filter: none;
+    background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+    background-position: 100% 50%;
+    transform: translateY(-1px);
+    box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--mdm-brand-600) 75%, transparent);
+
+    &::after { animation: btn-sweep 0.75s ease; }
+  }
+
+  &:active:not(:disabled) { transform: translateY(0); }
+}
+
+@keyframes btn-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+/* ── Labelled field ───────────────────────────────────────────────────
+   Every other control in this form uses its placeholder as its label, but
+   a date input never shows one — so the two date pickers rendered blank
+   and indistinguishable. These carry a real label above the control. */
+.md__labelled {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+
+  .md__input { width: 100%; }
+}
+
+.md__labelledText {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: color-mix(in srgb, var(--mdm-brand-900) 62%, transparent);
+}
+
+/* ── Header gutter ──
+   The header row sits outside .md__tableBody, which is what scrolls, so
+   the rows lose the width of the vertical scrollbar and the header does
+   not -- enough to knock every column after the elastic one out of line.
+   Reserving a scrollbar on the header matches it exactly on every
+   platform, without hard-coding a width that is 15px on Windows and 0 on
+   a Mac with overlay scrollbars. It is painted transparent, so it takes
+   space without being seen. */
+.md__row--head {
+  overflow-y: scroll;
+  overflow-x: hidden;
+  scrollbar-color: transparent transparent;
+
+  &::-webkit-scrollbar {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: transparent;
+  }
+}
+
+/* ── Nothing leaves its column ──
+   A pill is an inline-flex box, which makes it a single atomic inline
+   glyph as far as the cell around it is concerned. `text-overflow:
+   ellipsis` on the cell cannot reach inside it, so an over-long value was
+   hard-clipped mid-character with its rounded background sliced off --
+   which is exactly what reads as one column's value spilling into the
+   next.
+
+   As an inline-block the pill has its own inline formatting context, so
+   it truncates its own text properly, and `max-width: 100%` keeps it
+   inside the cell whatever the value turns out to be.
+
+   Each cell also keeps a right-hand gutter, so a value that fills its
+   column stops short of the next one rather than butting against it.
+   Widths are border-box, so the gutter comes out of the column instead of
+   adding to it -- the header and the rows stay on exactly the same grid.
+*/
+.pill {
+  display: inline-block;
+  max-width: 100%;
+  /* replaces the flex centring that inline-block cannot do */
+  line-height: 24px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md__c {
+  padding-right: 12px;
+}
+
+
+/* ── No title row ─────────────────────────────────────────────────────
+   The page title was dropped to give the list more height. The tabs now
+   open the page, with the loading note beside them, and the top padding
+   is trimmed to match. */
+:host {
+  padding-top: 12px;
+}
+
+.md__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+
+  .md__tabs { margin-bottom: 0; }
+}

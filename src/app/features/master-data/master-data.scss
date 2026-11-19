@@ -217,7 +217,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 16px;
-  min-height: 48px;
+  min-height: 38px;
   border-bottom: 1px solid var(--mdm-outline-variant);
   transition: background 0.4s ease;
 
@@ -243,7 +243,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 10px 0;
+  padding: 6px 0;
 
   &--name { flex: 1.2; min-width: 0; font-weight: 500; }
   &--code {
@@ -511,6 +511,89 @@
 .md__input { height: 40px; }
 .md__textarea { padding: 10px 14px; resize: vertical; font-family: inherit; }
 
+/* ── "Already exists" live matches (Add drawer, name field) ─────────── */
+.md__matches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.md__matchesLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mdm-warning);
+}
+
+.md__existing {
+  margin-top: 10px;
+}
+
+.md__existingLabel {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mdm-text-3);
+}
+
+.md__existingList {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius-sm);
+  scrollbar-width: thin;
+}
+
+.md__existingItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--mdm-text-2);
+  border-bottom: 1px solid var(--mdm-outline-variant);
+
+  &:last-child { border-bottom: 0; }
+
+  &.is-exact {
+    font-weight: 600;
+    color: var(--mdm-text);
+    background: var(--mdm-warning-tint);
+  }
+}
+
+.md__existingTag {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--mdm-text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.md__existingNone {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--mdm-text-3);
+}
+
+.md__matchChip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mdm-text-2);
+  background: var(--mdm-warning-tint);
+  border-radius: 999px;
+}
+
 .md__groupgrid {
   display: flex;
   flex-wrap: wrap;
@@ -553,16 +636,35 @@
 }
 
 /* ── List footer / pagination — matches inventory-list's pattern ─── */
+/* ── List footer ───────────────────────────────────────────────────
+   Matched to the Inventory / Requested Items footers, which is where
+   users meet this control first. It reads as a bar attached to the list
+   above it rather than three stray controls floating under it: same card
+   surface, a seam at the top, and the row count carried in the same
+   "N records · showing M" phrasing. */
 .md__foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
   margin-top: 12px;
+  padding: 10px 16px;
+  background: var(--mdm-card-glass);
+  -webkit-backdrop-filter: var(--mdm-glass-blur);
+  backdrop-filter: var(--mdm-glass-blur);
+  border: 1px solid var(--mdm-glass-border);
+  border-radius: var(--mdm-radius-sm);
 }
 
 .md__count {
   font-size: 12px;
   color: var(--mdm-text-3);
+
+  strong {
+    font-weight: 600;
+    color: var(--mdm-text-2);
+  }
 }
 
 .md__footright {
@@ -572,8 +674,11 @@
 }
 
 .md__per {
+  display: inline-flex;
+  align-items: center;
   font-size: 12px;
   color: var(--mdm-text-2);
+  white-space: nowrap;
 
   select {
     height: 32px;
@@ -581,14 +686,25 @@
     padding: 0 8px;
     font: inherit;
     font-size: 12px;
+    color: var(--mdm-text);
     background: var(--mdm-surface-1);
     border: 1px solid var(--mdm-outline);
     border-radius: 8px;
     outline: none;
     cursor: pointer;
+    transition: border-color 0.15s ease;
 
+    &:hover { border-color: var(--mdm-outline); background: var(--mdm-surface-2); }
     &:focus { border-color: var(--mdm-accent); }
   }
+}
+
+/* Footer-scale: the page's .btn is a 40px control, which towers over a
+   12px count line. */
+.md__more {
+  height: 32px;
+  padding: 0 16px;
+  font-size: 12px;
 }
 
 .md__end {
@@ -770,4 +886,530 @@
 
 @media (max-width: 720px) {
   .md__historypanel { width: 100vw; max-width: 100vw; border-left: 0; }
+}
+
+
+/* ── Live primary action ──────────────────────────────────────────────
+   Gradient that travels on hover, a sheen that sweeps across once, and a
+   lift with a deepening glow. background-image is restated in :hover
+   because the earlier rule's `background` shorthand would otherwise win
+   and flatten the gradient back. Motion is disabled globally under
+   prefers-reduced-motion (styles.scss). */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+  background-size: 190% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--mdm-brand-600) 85%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, background-position 0.55s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  &:hover:not(:disabled) {
+    filter: none;
+    background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+    background-position: 100% 50%;
+    transform: translateY(-1px);
+    box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--mdm-brand-600) 75%, transparent);
+
+    &::after { animation: btn-sweep 0.75s ease; }
+  }
+
+  &:active:not(:disabled) { transform: translateY(0); }
+}
+
+@keyframes btn-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+
+/* ── Shared list-view theme ───────────────────────────────────────────
+   Cards, headers, filters and secondary buttons are declared identically
+   across Inventory / Requested / Master data / CMS so the four screens
+   read as one product. */
+
+/* Filter inputs were dissolving into the page: near-white fill, a real
+   brand-tinted border and a legible placeholder fix that. */
+.md__search, .md__stagefilter {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 20%, transparent);
+  box-shadow: 0 1px 2px rgba(18, 34, 77, 0.05);
+  color: var(--mdm-text);
+  font-weight: 500;
+
+  &::placeholder {
+    color: color-mix(in srgb, var(--mdm-brand-900) 45%, transparent);
+    font-weight: 500;
+  }
+
+  &:hover { background: rgba(255, 255, 255, 0.96); }
+
+  &:focus {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+  }
+}
+
+/* Secondary buttons: glass, matching the wizard's Back control. */
+.md__viewbtn {
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 22%, transparent);
+  color: var(--mdm-brand-800);
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.9);
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 38%, transparent);
+  }
+}
+
+/* Same brand ink as every other page title. */
+.md__title {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(100deg, var(--mdm-brand-700), var(--mdm-violet-500) 70%, #ec4899);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+
+  @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+    color: var(--mdm-brand-700);
+  }
+}
+
+.md__table {
+  background: var(--mdm-card-glass);
+  -webkit-backdrop-filter: var(--mdm-glass-blur);
+  backdrop-filter: var(--mdm-glass-blur);
+  border: 1px solid var(--mdm-glass-border);
+  border-radius: var(--mdm-radius);
+  overflow: hidden;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.75) inset,
+    0 6px 18px -14px color-mix(in srgb, var(--mdm-brand-900) 55%, transparent);
+}
+
+.md__row--head {
+  color: var(--mdm-brand-800);
+  font-weight: 700;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--mdm-brand-500) 14%, #fff) 0%,
+    color-mix(in srgb, var(--mdm-brand-500) 7%, #fff) 100%
+  );
+}
+
+/* Active tab / view toggle on the shared gradient. */
+.md__tab.is-on,
+.md__viewbtn.is-on {
+  color: #fff;
+  background: linear-gradient(100deg, var(--mdm-brand-600), var(--mdm-violet-500) 75%, #ec4899);
+  border-color: transparent;
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--mdm-violet-500) 80%, transparent);
+
+  .md__viewhint { color: rgba(255, 255, 255, 0.85); }
+}
+
+
+/* ── Flat cards ───────────────────────────────────────────────────────
+   Shadows removed app-wide: with translucent surfaces over the page wash,
+   the drop shadow was the thing making cards read as floating panels. The
+   border and the fill carry the separation instead. */
+.md__table {
+  box-shadow: none;
+}
+
+/* ══ Density pass ════════════════════════════════════════════════════════
+   The screen spent four stacked bands on chrome and then rendered two
+   fields across the full width. Chrome collapses to one bar plus a tab
+   strip; the confirmed list tiles. */
+
+.md__bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.md__title {
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* Segmented control, not two stacked cards. The hint only renders for the
+   active side — it is guidance for the state you are in, and showing both
+   doubled the control's width for no gain. */
+.md__viewtoggle {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 18%, transparent);
+}
+
+.md__viewbtn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  width: auto;
+  min-height: 0;
+  padding: 7px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--mdm-brand-800);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+
+  &:hover:not(.is-on) { background: rgba(255, 255, 255, 0.75); }
+}
+
+.md__viewhint {
+  display: none;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.md__viewbtn.is-on .md__viewhint {
+  display: inline;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* Tools sit at the trailing edge of the same bar. */
+.md__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 0 auto;
+}
+
+.md__search {
+  width: 260px;
+}
+
+/* Tabs: a quiet strip, not a band of buttons. */
+.md__tabs {
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 0;
+  background: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--mdm-brand-500) 14%, transparent);
+}
+
+.md__tab {
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--mdm-brand-900) 58%, transparent);
+  background: none;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+
+  &:hover:not(.is-on) {
+    color: var(--mdm-brand-700);
+    background: rgba(255, 255, 255, 0.6);
+  }
+
+  /* Active tab is marked by a gradient underline that meets the strip's
+     own rule, rather than by a filled pill floating above it. */
+  &.is-on {
+    position: relative;
+    color: var(--mdm-brand-800);
+    background: rgba(255, 255, 255, 0.72);
+    box-shadow: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 6px;
+      right: 6px;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, var(--mdm-brand-600), var(--mdm-violet-500) 70%, #ec4899);
+    }
+  }
+}
+
+/* ── Confirmed values: tiles ─────────────────────────────────────────── */
+.md__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+  align-content: start;
+  padding: 2px;
+  /* No scroll container of its own: :host already scrolls the page, and a
+     nested one would put two scrollbars on the same view. */
+}
+
+.md__tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 14%, transparent);
+  border-radius: var(--mdm-radius-sm);
+  transition: background 0.14s ease, border-color 0.14s ease;
+
+  &:hover {
+    background: #fff;
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 34%, transparent);
+  }
+}
+
+.md__tilename {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--mdm-text);
+}
+
+.md__tilecode {
+  flex: 0 0 auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mdm-brand-700);
+  background: color-mix(in srgb, var(--mdm-brand-500) 9%, transparent);
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+
+@media (max-width: 720px) {
+  .md__bar { align-items: stretch; }
+  .md__toolbar { margin-left: 0; }
+  .md__search { width: 100%; }
+}
+
+/* ══ View switch, authoritative ══════════════════════════════════════════
+   Three earlier passes each left a `.md__viewbtn` rule in this file, and
+   between them the active button ended up with white hint text over a
+   background that was no longer the gradient — white on white. Rather than
+   add a fourth competing rule, these are scoped under .md__viewtoggle so
+   they win outright, and every state (rest / hover / active / active+hover)
+   sets BOTH its ink and its ground so no combination can go blank again. */
+
+.md__viewtoggle {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  width: min(520px, 100%);
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 16%, transparent);
+}
+
+.md__viewtoggle .md__viewbtn {
+  /* Equal halves that grow into the bar — the two options read as one
+     linear control rather than two chips floating in a pill. */
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  width: auto;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 9px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  color: var(--mdm-brand-800);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: background 0.16s ease, color 0.16s ease;
+
+  > :first-child {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  /* Hint is always rendered, so the control never changes width when the
+     selection moves. Muted when at rest, tinted white when active. */
+  .md__viewhint {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: color-mix(in srgb, var(--mdm-brand-900) 52%, transparent);
+  }
+
+  &:hover:not(.is-on) {
+    background: rgba(255, 255, 255, 0.9);
+    color: var(--mdm-brand-900);
+
+    .md__viewhint { color: color-mix(in srgb, var(--mdm-brand-900) 70%, transparent); }
+  }
+}
+
+.md__viewtoggle .md__viewbtn.is-on {
+  color: #fff;
+  background: linear-gradient(100deg, var(--mdm-brand-600), var(--mdm-violet-500) 78%, #ec4899);
+  border: 0;
+  box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--mdm-violet-500) 85%, transparent);
+
+  .md__viewhint { color: rgba(255, 255, 255, 0.85); }
+
+  /* Active + hover keeps the gradient; it only brightens. Previously this
+     fell through to the white hover fill and took the white ink with it. */
+  &:hover {
+    background: linear-gradient(100deg, var(--mdm-brand-500), var(--mdm-violet-500) 78%, #ec4899);
+    color: #fff;
+  }
+}
+
+/* ── Filter controls: one shape ──────────────────────────────────────────
+   The text filter was a 999px pill and the stage select a 8px rounded box,
+   sitting side by side. Both are now the same height, radius, fill and
+   border, so the toolbar reads as one set of controls. */
+.md__toolbar {
+  .md__search,
+  .md__stagefilter {
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 20%, transparent);
+    box-shadow: 0 1px 2px rgba(18, 34, 77, 0.05);
+    color: var(--mdm-text);
+    outline: none;
+
+    &:hover { background: rgba(255, 255, 255, 0.96); }
+
+    &:focus {
+      background: #fff;
+      border-color: var(--mdm-brand-500);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+    }
+  }
+
+  .md__search {
+    width: 260px;
+    flex: 0 0 auto;
+    max-width: none;
+  }
+
+  /* Native select arrows sit tight against a pill edge — a little extra
+     trailing room keeps the glyph off the curve. */
+  .md__stagefilter {
+    padding-right: 12px;
+  }
+}
+
+/* ── Nothing leaves its column ──
+   A pill is an inline-flex box, which makes it a single atomic inline
+   glyph as far as the cell around it is concerned. `text-overflow:
+   ellipsis` on the cell cannot reach inside it, so an over-long value was
+   hard-clipped mid-character with its rounded background sliced off --
+   which is exactly what reads as one column's value spilling into the
+   next.
+
+   As an inline-block the pill has its own inline formatting context, so
+   it truncates its own text properly, and `max-width: 100%` keeps it
+   inside the cell whatever the value turns out to be.
+
+   Each cell also keeps a right-hand gutter, so a value that fills its
+   column stops short of the next one rather than butting against it.
+   Widths are border-box, so the gutter comes out of the column instead of
+   adding to it -- the header and the rows stay on exactly the same grid.
+*/
+.pill {
+  display: inline-block;
+  max-width: 100%;
+  /* replaces the flex centring that inline-block cannot do */
+  line-height: 24px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md__c {
+  padding-right: 12px;
+}
+
+/* Oracle master-data pull. Armed state is amber so it reads as a real
+   outbound action rather than another filter control. */
+.md__import--armed {
+  color: #fff;
+  background: var(--mdm-warning);
+  border-color: transparent;
+}
+
+/* ── Datatex HS codes ──────────────────────────────────────────────── */
+.md__hscode {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Further descriptions of the same code: no divider above, so a code's
+   descriptions read as one block. */
+.md__hsrow--cont {
+  margin-top: -1px;
+  border-top: 0;
+}
+
+.md__hsnote {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--mdm-text-2);
+
+  &--bad { color: var(--mdm-danger); }
+}
+
+/* ── Mappings view ─────────────────────────────────────────────── */
+.md__mapfilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+
+  .md__input { width: auto; min-width: 180px; flex: 0 1 240px; }
+  .btn { margin-left: auto; }
+}
+
+.md__mapnotice {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 60;
+  margin: 0;
 }

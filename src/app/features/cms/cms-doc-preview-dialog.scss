@@ -1,0 +1,104 @@
+:host {
+  display: contents;
+}
+
+.pv__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.55);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.pv__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(900px, 100%);
+  height: min(85vh, 900px);
+  background: var(--mdm-card);
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius);
+  overflow: hidden;
+  box-shadow: 0 20px 60px -20px rgba(15, 23, 42, 0.45);
+}
+
+.pv__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--mdm-outline-variant);
+  background: var(--mdm-surface-1);
+}
+
+.pv__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mdm-text);
+}
+
+.pv__download {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mdm-accent);
+  text-decoration: none;
+
+  &:hover { text-decoration: underline; }
+}
+
+.pv__close {
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--mdm-text-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+
+  &:hover { color: var(--mdm-text); }
+}
+
+.pv__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--mdm-surface);
+}
+
+.pv__frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.pv__note {
+  padding: 24px;
+  font-size: 12.5px;
+  color: var(--mdm-text-3);
+  text-align: center;
+}
+
+.pv__tableWrap {
+  padding: 12px;
+}
+
+.pv__table {
+  border-collapse: collapse;
+  font-size: 12px;
+
+  td {
+    padding: 4px 10px;
+    border: 1px solid var(--mdm-outline-variant);
+    white-space: nowrap;
+  }
+}

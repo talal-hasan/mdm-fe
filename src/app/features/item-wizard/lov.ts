@@ -88,9 +88,36 @@ interface ApiFinishItem {
   oid: string;
 }
 
+// /core/yarn-finishes is documented as returning the shared yarn-finish enum
+// — a bare string array (DYED/MELANGE/MARL/RAWWHITE) — while the deployed
+// service has been returning {code,name,oid} rows. Accept either: reading
+// only one shape leaves the Finish pills blank the day the other ships.
+type ApiFinishEntry = ApiFinishItem | string;
+
 interface ApiFinishResponse {
   code: number;
-  data: ApiFinishItem[];
+  data: ApiFinishEntry[];
+  status: string;
+}
+
+/** RAWWHITE -> "Raw White" for the enum-string form. Object rows already
+ *  carry their own display name and are left exactly as they are. */
+function titleCaseFinish(v: string): string {
+  return v.charAt(0) + v.slice(1).toLowerCase();
+}
+
+interface ApiAdditionalDescriptionInfoItem {
+  oid: number;
+  itemTypeCode: string;
+  infoCode: string;
+  infoDescription: string;
+  isDefault: boolean;
+  isActive: boolean;
+}
+
+interface ApiAdditionalDescriptionInfoResponse {
+  code: number;
+  data: ApiAdditionalDescriptionInfoItem[];
   status: string;
 }
 
@@ -179,20 +206,75 @@ export class Lov {
       },
       loader: async ({ params: req }) => {
         if (!req) return [];
-        if (req.lovKey === 'finish') return this.fetchFinish(req);
-        if (req.lovKey === 'recipeType') return this.fetchRecipeType(req);
-        if (req.lovKey === 'group') return this.fetchYarnGroups(req);
-        if (req.lovKey === 'process') return this.fetchProcesses(req);
-        if (req.lovKey === 'content') return this.fetchFibers(req);
-        if (req.lovKey === 'buyer') return this.fetchBuyers(req);
-        if (req.lovKey === 'uom') return this.fetchUoms(req);
-        if (req.lovKey === 'shade') return this.fetchShade(req);
-        if (ITEM_ATTRIBUTE_TYPES[req.lovKey]) return this.fetchItemAttribute(req);
-        if (LIVE_LOV_KEYS.has(req.lovKey)) return this.fetchLovsEndpoint(req);
-        if (APPAREL_ATTRIBUTE_UGG_KEYS.has(req.lovKey)) return this.fetchApparelAttribute(req);
-        return this.fetchMock(req);
+        const opts = await this.fetchByKey(req);
+        // Typed searches are prefix searches: "COTTON" should list values
+        // starting with COTTON, not every value that merely contains it
+        // (the backend `search`/`like` filters match anywhere).
+        if (!req.q) return opts;
+        const q = req.q.trim().toLowerCase();
+        return opts.filter((o) => o.label.toLowerCase().startsWith(q));
       },
     });
+  }
+
+  private fetchByKey(req: LovRequest): Promise<LovOption[]> {
+    if (req.lovKey === 'finish') return this.fetchFinish(req);
+    if (req.lovKey === 'recipeType') return this.fetchRecipeType(req);
+    if (req.lovKey === 'group') return this.fetchYarnGroups(req);
+    if (req.lovKey === 'process') return this.fetchProcesses(req);
+    if (req.lovKey === 'content') return this.fetchFibers(req);
+    if (req.lovKey === 'buyer') return this.fetchBuyers(req);
+    if (req.lovKey === 'uom') return this.fetchUoms(req);
+    if (req.lovKey === 'shade') return this.fetchShade(req);
+    if (ITEM_ATTRIBUTE_TYPES[req.lovKey]) return this.fetchItemAttribute(req);
+    if (req.lovKey === 'count' || req.lovKey === 'countType') return this.fetchYarnCounts(req);
+    if (LIVE_LOV_KEYS.has(req.lovKey)) return this.fetchLovsEndpoint(req);
+    if (req.lovKey === 'ADDINFO') return this.fetchAdditionalDescriptionInfo(req);
+    if (APPAREL_ATTRIBUTE_UGG_KEYS.has(req.lovKey)) return this.fetchApparelAttribute(req);
+    return this.fetchMock(req);
+  }
+
+  /**
+   * One-off (non-resource) fetch of the Source LOV's real option labels —
+   * used by item-wizard.ts's startEdit() to resolve an edited item's
+   * isLocalItem/isImportItem/isThirdPartyItem flags to whichever exact
+   * label string (casing/spacing) the backend actually returns, rather
+   * than guessing one that then fails the field's strict value===value
+   * selected-state check.
+   */
+  async sourceOptions(): Promise<LovOption[]> {
+    return this.fetchLovsEndpoint({ lovKey: 'source', params: {}, q: '' });
+  }
+
+  /** One-off fetch of an item-attribute LOV (nature, shadeTag,
+   *  specialTreatment, strength, claim) — value = valueName, code =
+   *  valueTypeId. Used to put an edited item's attributes back as options. */
+  async itemAttributeOptions(key: string): Promise<LovOption[]> {
+    if (!ITEM_ATTRIBUTE_TYPES[key]) return [];
+    return this.fetchItemAttribute({ lovKey: key, params: {}, q: '' });
+  }
+
+  /** One-off fetch of the recipe types (value = content, code = oid). */
+  async recipeTypeOptions(): Promise<LovOption[]> {
+    return this.fetchRecipeType({ lovKey: 'recipeType', params: {}, q: '' });
+  }
+
+  /** Finds a shade by its exact name, within a colour when one is given. */
+  async resolveShade(name: string, colorCode?: string | null): Promise<LovOption | null> {
+    const want = name.trim().toUpperCase();
+    if (!want) return null;
+    const opts = await this.fetchShade({
+      lovKey: 'shade',
+      params: colorCode ? { colorCode: String(colorCode) } : {},
+      q: name.trim(),
+    });
+    return opts.find((o) => o.label.trim().toUpperCase() === want) ?? null;
+  }
+
+  /** One-off fetch of the Buyer LOV (value = employee code, code = buyer
+   *  oid) — used to put an edited item's buyer back as a real option. */
+  async buyerOptions(): Promise<LovOption[]> {
+    return this.fetchBuyers({ lovKey: 'buyer', params: {}, q: '' });
   }
 
   /**
@@ -244,6 +326,37 @@ export class Lov {
       opts = opts.filter((o) => o.label.toLowerCase().includes(q));
     }
     return opts;
+  }
+
+  // ── /oracle/yarn/counts and /oracle/yarn/count-types ────────────────────
+  // Filtered server-side by formType + oidYarnGroup (mapped values only; the
+  // backend falls back to all active values when no mappings exist). Search
+  // is applied client-side by options() as a prefix filter, so it is not
+  // sent here.
+  private async fetchYarnCounts(req: LovRequest): Promise<LovOption[]> {
+    const path = req.lovKey === 'count' ? 'counts' : 'count-types';
+    const items = await this.fetchAllPages<ApiLovItem>(async (pageNumber) => {
+      const params: Record<string, string> = {
+        pageNumber: String(pageNumber),
+        pageSize: String(PAGE_SIZE),
+        isActive: 'true',
+      };
+      if (req.params['groupCode']) params['oidYarnGroup'] = req.params['groupCode'];
+      if (req.params['formType']) params['formType'] = req.params['formType'];
+      const res = await firstValueFrom(
+        this.http.post<ApiPagedResponse<ApiLovItem>>(
+          `${environment.apiBaseUrl}/mdm/api/v1/core/oracle/yarn/${path}`,
+          null,
+          { params },
+        ),
+      );
+      // The new endpoints return isLast rather than last.
+      const data = res.data as { content?: ApiLovItem[]; last?: boolean; isLast?: boolean } | undefined;
+      return { content: data?.content ?? [], last: data?.last ?? data?.isLast ?? true };
+    });
+    return items
+      .filter((i) => i.isActive)
+      .map((i) => ({ value: i.name, label: i.name, code: i.code }));
   }
 
   // ── /mdm/api/v1/core/lovs — SHADE only, search-gated, never browsed in full ──
@@ -368,6 +481,38 @@ export class Lov {
     return opts;
   }
 
+  // ── /core/datatex/yarn/item-types/{code}/additional-description-info ──
+  // Form-wise additional description text (RAW WHITE for RSY, DYED for DSY,
+  // MELANGE for MLY) that the backend appends after the process segment.
+  // RSY/DSY/MLY are served their one configured default; the other forms
+  // return a selectable set.
+  private async fetchAdditionalDescriptionInfo(req: LovRequest): Promise<LovOption[]> {
+    const itemTypeCode = req.params['itemTypeCode'];
+    if (!itemTypeCode) return [];
+
+    // itemTypeCode is a QUERY parameter on this endpoint, not a path
+    // segment: GET /item-types/additional-description-info?itemTypeCode=RSY.
+    // Sending it as /item-types/RSY/additional-description-info hits no
+    // route mapping and comes back 500, which is what left Additional
+    // Description Info empty on every Datatex form.
+    const res = await firstValueFrom(
+      this.http.get<ApiAdditionalDescriptionInfoResponse>(
+        `${environment.apiBaseUrl}/mdm/api/v1/core/datatex/yarn/item-types/additional-description-info`,
+        { params: { itemTypeCode } },
+      ),
+    );
+
+    let opts = (res.data ?? [])
+      .filter((i) => i.isActive !== false)
+      .map((i) => ({ value: i.infoDescription, label: i.infoDescription, code: String(i.oid) }));
+
+    if (req.q) {
+      const q = req.q.toLowerCase();
+      opts = opts.filter((o) => o.label.toLowerCase().includes(q));
+    }
+    return opts;
+  }
+
   // ── /mdm/api/v1/core/datatex/yarn/lookups/search (Apparel UGG-keyed fields) ──
   // itemTypeCode comes from wizard-store's lovParams (config.id — see
   // APPAREL_ATTRIBUTE_UGG_KEYS). description is shown in the dropdown and
@@ -379,17 +524,34 @@ export class Lov {
   // every keystroke (even debounced) defeats the point of gating them.
   private readonly SEARCH_PAGE_SIZE = 30;
 
+  /**
+   * Builds the optional `searchRequest` for the Datatex lookup endpoint.
+   *
+   * Two things the SearchRequest contract requires that were being got
+   * wrong here: a criterion is keyed `filterKey` (not `field`), and
+   * `searchCriteria` has a documented minimum of one item. Browsing a full
+   * lookup set was sending `searchCriteria: []`, which fails that
+   * validation — so with no search term the whole block is omitted instead,
+   * which the endpoint documents as allowed.
+   */
+  private searchRequestFor(q: string): Record<string, unknown> | undefined {
+    if (!q) return undefined;
+    return {
+      searchCriteria: [{ filterKey: 'description', operation: 'like', value: q }],
+      dataOperation: 'and',
+      dataCompare: 'caseInsensitive',
+    };
+  }
+
   private async fetchApparelAttribute(req: LovRequest): Promise<LovOption[]> {
     const itemTypeCode = req.params['itemTypeCode'];
     if (!itemTypeCode) return [];
-
-    const searchCriteria = req.q ? [{ field: 'description', operation: 'like', value: req.q }] : [];
 
     if (req.q) {
       const body = {
         itemTypeCode,
         uggCode: req.lovKey,
-        searchRequest: { searchCriteria, dataOperation: 'and', dataCompare: 'caseInsensitive' },
+        searchRequest: this.searchRequestFor(req.q),
         sortBy: 'position',
         sortDirection: 'asc',
         pageNumber: 0,
@@ -401,7 +563,17 @@ export class Lov {
           body,
         ),
       );
-      return (res.data?.content ?? []).map((i) => ({ value: i.description, label: i.description, code: String(i.oid) }));
+      // lookupCode is the row's own business code (e.g. "918") — distinct
+      // from `code`, which stays the oid so dependent-LOV params keep
+      // working. Carried in `meta` since only the colors-tab add flow
+      // needs it today; every other caller of this LOV already ignores
+      // fields it doesn't ask for.
+      return (res.data?.content ?? []).map((i) => ({
+        value: i.description,
+        label: i.description,
+        code: String(i.oid),
+        meta: { lookupCode: i.lookupCode },
+      }));
     }
 
     // No search term (field not yet gated, or a non-search caller) — browse
@@ -410,7 +582,6 @@ export class Lov {
       const body = {
         itemTypeCode,
         uggCode: req.lovKey,
-        searchRequest: { searchCriteria, dataOperation: 'and', dataCompare: 'caseInsensitive' },
         sortBy: 'position',
         sortDirection: 'asc',
         pageNumber,
@@ -425,7 +596,64 @@ export class Lov {
       return { content: res.data?.content ?? [], last: res.data?.last ?? true };
     });
 
-    return items.map((i) => ({ value: i.description, label: i.description, code: String(i.oid) }));
+    return items.map((i) => ({
+      value: i.description,
+      label: i.description,
+      code: String(i.oid),
+      meta: { lookupCode: i.lookupCode },
+    }));
+  }
+
+  /**
+   * Resolves one Datatex lookup CODE to its row.
+   *
+   * A stored Apparel item records its selections as codes ("YCS": "150"),
+   * while the wizard's fields are keyed by the lookup row's oid — so copying
+   * a yarn forward means turning each code back into a row. Used by the
+   * "start from an existing yarn" fill.
+   *
+   * The result is filtered again client-side on an exact code match: the
+   * search criteria only narrow the page, and taking row 0 of a fuzzy match
+   * would silently attach the wrong lookup to the field.
+   */
+  async resolveByCode(itemTypeCode: string, uggCode: string, code: string): Promise<LovOption | null> {
+    return this.resolveLookup(itemTypeCode, uggCode, 'lookupCode', code);
+  }
+
+  /**
+   * resolveByCode, generalised: matches one lookup row exactly by its code
+   * or its description, optionally without the itemTypeCode scope (some
+   * groups -- Yarn System, Plant -- aren't stored per item type). The
+   * match is re-checked client-side for the same reason as above.
+   */
+  async resolveLookup(
+    itemTypeCode: string | null,
+    uggCode: string,
+    by: 'lookupCode' | 'description',
+    value: string,
+  ): Promise<LovOption | null> {
+    if (!value) return null;
+    const body = {
+      ...(itemTypeCode ? { itemTypeCode } : {}),
+      uggCode,
+      searchRequest: {
+        searchCriteria: [{ filterKey: by, value, operation: 'eq' }],
+        dataOperation: 'and',
+        dataCompare: 'caseInsensitive',
+      },
+      pageNumber: 0,
+      pageSize: this.SEARCH_PAGE_SIZE,
+    };
+    const res = await firstValueFrom(
+      this.http.post<ApiDatatexLookupResponse>(
+        `${environment.apiBaseUrl}/mdm/api/v1/core/datatex/yarn/lookups/search`,
+        body,
+      ),
+    );
+    const want = value.trim().toUpperCase();
+    const match = (res.data?.content ?? []).find((i) => String(i[by] ?? '').trim().toUpperCase() === want);
+    if (!match) return null;
+    return { value: match.description, label: match.description, code: String(match.oid) };
   }
 
   /**
@@ -440,7 +668,8 @@ export class Lov {
     const items = await this.fetchAllPages<ApiDatatexLookupItem>(async (pageNumber) => {
       const body = {
         uggCode,
-        searchRequest: { searchCriteria: [], dataOperation: 'and', dataCompare: 'caseInsensitive' },
+        // No searchRequest: browsing everything, and an empty
+        // searchCriteria array fails the endpoint's own validation.
         sortBy: 'position',
         sortDirection: 'asc',
         pageNumber,
@@ -455,7 +684,20 @@ export class Lov {
       return { content: res.data?.content ?? [], last: res.data?.last ?? true };
     });
 
-    return items.map((i) => ({ value: i.description, label: i.description, code: String(i.oid) }));
+    // Lookup rows are stored per item type: a value used on several types
+    // (Count Type on DSY and RSY, say) is one row per type, each with its
+    // own oid. Unscoped, every such value came back once per type -- which
+    // is what made Master Data show values twice. One row per value here;
+    // the first row's oid stands for it (this list is read-only).
+    const seen = new Set<string>();
+    return items
+      .filter((i) => {
+        const key = `${String(i.lookupCode ?? '').trim().toUpperCase()}|${String(i.description ?? '').trim().toUpperCase()}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((i) => ({ value: i.description, label: i.description, code: String(i.oid) }));
   }
 
   // ── /mdm/api/v1/core/fibers (Content, in the composition field) ────────
@@ -520,6 +762,8 @@ export class Lov {
   private async fetchFinish(req: LovRequest): Promise<LovOption[]> {
     const params: Record<string, string> = {};
     if (req.q) params['search'] = req.q;
+    // Narrows the finish enum to the values the selected form allows.
+    if (req.params['formType']) params['formType'] = req.params['formType'];
 
     const res = await firstValueFrom(
       this.http.get<ApiFinishResponse>(
@@ -528,11 +772,14 @@ export class Lov {
       ),
     );
 
-    return (res.data ?? []).map((i) => ({
-      value: i.code,   // RW / MM / ML / DY — matches existing finish derive() checks
-      label: i.name,
-      code: i.oid,
-    }));
+    return (res.data ?? []).map((i) =>
+      typeof i === 'string'
+        // Enum form: the value IS the API's yarnFinish enum member, so it can
+        // go straight into the create payload unmodified.
+        ? { value: i, label: titleCaseFinish(i) }
+        // Object form: value stays `code` (RW / MM / ML / DY), unchanged.
+        : { value: i.code, label: i.name, code: i.oid },
+    );
   }
 
   private async fetchRecipeType(req: LovRequest): Promise<LovOption[]> {
@@ -580,9 +827,12 @@ export class Lov {
       return { content: res.data?.content ?? [], last: res.data?.last ?? true };
     });
 
+    // Label is the UOM *code* (KG), not the name (Kilogram) — per UAT, the
+    // business reads UOMs by code. `value` was already uomCode, so this is a
+    // display-only change: the create payload's `uom` is unaffected.
     let opts = items.map((i) => ({
       value: i.uomCode,
-      label: i.uomName,
+      label: i.uomCode,
       code: String(i.oid),
     }));
 

@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth-guard';
+import { CMS_ROLES } from './core/auth/permission';
+import { SECTIONS, homeRedirect } from './core/auth/sections';
 
 export const routes: Routes = [
   {
@@ -10,37 +12,50 @@ export const routes: Routes = [
     path: '',
     loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'inventory' },
+      // Each user lands on the first screen their roles open -- see
+      // core/auth/sections.ts.
+      { path: '', pathMatch: 'full', redirectTo: homeRedirect },
 
       {
         path: 'inventory',
         canActivate: [authGuard],
-        data: { roles: ['item.view'] },
+        // CMS item roles earn access to this shared route — it's what
+        // renders the CMS inventory list once sourceCtx picks 'cms'. A LOV
+        // requester alone is not let in: the API refuses them items.
+        data: { roles: SECTIONS.inventory.roles },
         loadComponent: () => import('./features/inventory/inventory-list').then((m) => m.InventoryList),
       },
       {
         path: 'inventory/new',
         canActivate: [authGuard],
-        data: { roles: ['item.create.ECRU', 'item.create.DYED', 'item.create.TWISTING', 'item.create.COVERING'] },
+        data: {
+          roles: [
+            'item.create.ECRU',
+            'item.create.DYED',
+            'item.create.TWISTING',
+            'item.create.COVERING',
+            ...CMS_ROLES.create,
+          ],
+        },
         loadComponent: () => import('./features/item-wizard/item-wizard').then((m) => m.ItemWizard),
       },
       {
         path: 'requested',
         canActivate: [authGuard],
-        data: { roles: ['request.view.own', 'request.view.all'] },
+        data: { roles: SECTIONS.requested.roles },
         loadComponent: () => import('./features/requested-items/requested-items').then((m) => m.RequestedItems),
       },
       {
         path: 'master-data',
         canActivate: [authGuard],
-        data: { roles: ['masterdata.manage'] },
+        data: { roles: SECTIONS.masterData.roles },
         loadComponent: () => import('./features/master-data/master-data').then((m) => m.MasterData),
       },
       {
         path: 'approvals',
         canActivate: [authGuard],
-        data: { roles: ['item.approve.L1', 'item.approve.L2', 'item.approve.steward'], title: 'Approvals' },
-        loadComponent: () => import('./features/system/placeholder').then((m) => m.Placeholder),
+        data: { roles: SECTIONS.approvals.roles, title: 'Approvals' },
+        loadComponent: () => import('./features/system/approvals-route').then((m) => m.ApprovalsRoute),
       },
     ],
   },

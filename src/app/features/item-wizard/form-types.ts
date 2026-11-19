@@ -33,7 +33,7 @@ export class FormTypes {
 
   async list(): Promise<FormTypeOption[]> {
     const res = await firstValueFrom(
-      this.http.get<ApiFormTypeResponse>(`${environment.apiBaseUrl}/mdm/api/v1/core/inventory-items/form-type`),
+      this.http.get<ApiFormTypeResponse>(`${environment.apiBaseUrl}/mdm/api/v1/core/inventory-items/form-types`),
     );
     return (res.data ?? []).map((i) => ({
       id: i.code,

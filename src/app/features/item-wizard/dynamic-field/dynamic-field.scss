@@ -48,6 +48,55 @@
   }
 }
 
+/* Trigger input + its ⟳ refresh button, side by side. */
+.df__controlRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  .df__control {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+}
+
+.df__refresh {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--mdm-text-2);
+  background: var(--mdm-surface-1);
+  border: 1px solid transparent;
+  border-radius: var(--mdm-radius-sm);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+
+  &:hover { background: var(--mdm-surface-2); color: var(--mdm-accent); }
+  &:active { transform: rotate(180deg); }
+}
+
+/* Clear shares the refresh button's look, minus the spin */
+.df__clear {
+  font-size: 12px;
+
+  &:hover { color: var(--mdm-danger, #c62828); }
+  &:active { transform: none; }
+}
+
+/* Derived/locked select — reads like a disabled control but isn't an input */
+.df__control--static {
+  display: flex;
+  align-items: center;
+  background: var(--mdm-page);
+  color: var(--mdm-text-2);
+}
+
 .df__pills,
 .df__multi,
 .df__multiChosen {
@@ -195,9 +244,108 @@
   }
 }
 
+/* Current selection, so an open dropdown shows what's already chosen */
+.df__option--on {
+  color: var(--mdm-accent);
+  font-weight: 500;
+}
+
+/* Keyboard-highlighted row (Up/Down) — same visual as :hover so keyboard
+   and mouse users see the same "about to pick this" affordance. */
+.df__option--hl {
+  background: var(--mdm-accent-tint);
+  color: var(--mdm-accent);
+}
+
 .df__empty {
   padding: 12px;
   font-size: 12px;
   color: var(--mdm-text-3);
   text-align: center;
+}
+
+
+/* ── Legible on glass ─────────────────────────────────────────────────
+   The panel behind these fields is now translucent, so a pale-grey control
+   on a pale-grey label loses too much contrast. Labels darken and gain
+   weight; controls become near-white with a real border so each field
+   reads as its own target. */
+.df__label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--mdm-brand-900);
+}
+
+.df__control,
+.df__control--static {
+  color: var(--mdm-text);
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 16%, transparent);
+  box-shadow: 0 1px 2px rgba(18, 34, 77, 0.04);
+
+  &::placeholder { color: color-mix(in srgb, var(--mdm-brand-900) 42%, transparent); }
+
+  &:hover:not(:disabled):not(:focus) {
+    background: rgba(255, 255, 255, 0.95);
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 28%, transparent);
+  }
+
+  &:focus {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 16%, transparent);
+  }
+}
+
+/* Chosen typeahead value — brand tint instead of flat accent wash. */
+.df__chosen {
+  background: linear-gradient(100deg,
+    color-mix(in srgb, var(--mdm-brand-500) 12%, #fff),
+    color-mix(in srgb, var(--mdm-violet-500) 12%, #fff));
+  border-color: color-mix(in srgb, var(--mdm-brand-500) 34%, transparent);
+  color: var(--mdm-brand-900);
+  font-weight: 500;
+}
+
+/* Radio/segment pills — the selected one carries the title gradient. */
+.df__pill {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: color-mix(in srgb, var(--mdm-brand-500) 16%, transparent);
+  color: var(--mdm-brand-800);
+
+  &--on {
+    color: #fff;
+    background: linear-gradient(100deg, var(--mdm-brand-600), var(--mdm-violet-500) 75%, #ec4899);
+    border-color: transparent;
+    box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--mdm-violet-500) 80%, transparent);
+  }
+}
+
+/* Dropdown surface floats over the same wash as everything else. */
+.df__menu {
+  background: rgba(255, 255, 255, 0.93);
+  -webkit-backdrop-filter: saturate(160%) blur(16px);
+  backdrop-filter: saturate(160%) blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 20px 46px -24px color-mix(in srgb, var(--mdm-brand-900) 65%, transparent);
+}
+
+/* ⟳ while an Oracle sync + reload is running */
+.df__refresh--busy,
+.df__refresh:disabled {
+  cursor: progress;
+  color: var(--mdm-accent);
+  animation: df-spin 0.9s linear infinite;
+}
+
+@keyframes df-spin {
+  to { transform: rotate(360deg); }
+}
+
+.df__refreshNote {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--mdm-warning, #d97706);
 }

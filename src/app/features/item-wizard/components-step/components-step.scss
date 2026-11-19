@@ -357,3 +357,17 @@
 
   &:hover { text-decoration: underline; }
 }
+
+/* The first row's ratio is derived, not typed — it holds whatever the other
+   rows leave so the table always totals 100. */
+.cs__ratioInput:disabled {
+  background: var(--mdm-page);
+  color: var(--mdm-text-2);
+  cursor: not-allowed;
+}
+
+.cs__balanceHint {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--mdm-text-3);
+}

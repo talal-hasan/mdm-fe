@@ -1,25 +1,55 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { Component, computed, effect, inject, resource, signal } from '@angular/core';
+import { FormTypes, FormTypeOption } from '../item-wizard/form-types';
+import { MappingsStore } from './mappings-store';
 import { Permission } from '../../core/auth/permission';
 import { SourceContext } from '../../core/auth/source-context';
 import { MasterDataStore } from './master-data-store';
+import { ErpSync, IMPORT_PATHS } from '../system/erp-sync';
 import { MASTER_DATA, MdEntity } from './master-data.config';
 import { DatatexCreateStagingLovBody, DatatexUpdateStagingLovBody, LovHistoryEntry, LovStage, StagingLov, StagingLovItem } from './staging-lov';
+import { CmsMasterData } from '../cms/cms-master-data';
+import { ContentComponentLovBody, ContentFiberBody } from '../item-wizard/content-master';
+import { ApiDatatexHsCodeItem, HsCode } from '../item-wizard/hs-code';
+import { ApiError } from '../item-wizard/api-error';
+import { formatHsCode, isValidHsCode } from '../../core/format/hs-code';
 
 type WorkflowKind = 'submit' | 'approve' | 'reject';
-type View = 'confirmed' | 'staging';
+// 'hscodes' is Datatex only: the HS code catalog has no staging workflow.
+// 'mappings' is Oracle only: Count / Count Type -> form + yarn group mappings.
+type View = 'confirmed' | 'staging' | 'hscodes' | 'mappings';
 
 const STAGE_OPTIONS: LovStage[] = ['DRAFT', 'INPROCESS', 'APPROVED', 'AUTOAPPROVED', 'REJECT'];
 
 @Component({
   selector: 'app-master-data',
+  imports: [CmsMasterData, DecimalPipe],
   templateUrl: './master-data.html',
   styleUrl: './master-data.scss',
 })
 export class MasterData {
   protected store = inject(MasterDataStore);
+  private erp = inject(ErpSync);
   private stagingApi = inject(StagingLov);
   protected perms = inject(Permission);
   protected sourceCtx = inject(SourceContext);
+  private hsApi = inject(HsCode);
+  private formTypesApi = inject(FormTypes);
+
+  /** Form codes (RAW_WHITE, DYED_YARN, ...) from GET /inventory-items/form-types,
+   *  offered when staging a Count / Count Type. */
+  private formTypesRes = resource<FormTypeOption[], boolean>({
+    // Must be non-undefined: an undefined `params` keeps a resource idle.
+    params: () => true,
+    loader: async () => this.formTypesApi.list().catch(() => []),
+  });
+  protected formTypeOptions = computed<FormTypeOption[]>(() => this.formTypesRes.value() ?? []);
+  protected mp = inject(MappingsStore);
+
+  protected formLabel(code: string): string {
+    return this.formTypeOptions().find((t) => t.id === code)?.label ?? code;
+  }
+  protected isDatatex = computed(() => this.sourceCtx.active() === 'datatex-apparel');
 
   protected readonly stageOptions = STAGE_OPTIONS;
 
@@ -56,6 +86,12 @@ export class MasterData {
       this.sourceCtx.active(); // tracked — reload on source switch, not just on init
       void this.store.loadAll();
     });
+
+    // HS codes is a Datatex-only view.
+    effect(() => {
+      if (!this.isDatatex() && this.view() === 'hscodes') this.view.set('confirmed');
+      if (this.isDatatex() && this.view() === 'mappings') this.view.set('confirmed');
+    });
   }
 
   protected filter = signal('');
@@ -85,6 +121,100 @@ export class MasterData {
   protected historyEntries = signal<LovHistoryEntry[]>([]);
   protected historyLoading = signal(false);
   protected historyError = signal<string | null>(null);
+
+  /**
+   * Fiber, Certificate and Brand. Those rows come from the content-master
+   * endpoints rather than /staging-lovs, which changes three things on
+   * screen: there is no /history endpoint to open, there is no
+   * Oracle-synced `code` column, and approval does not push to Oracle.
+   */
+  protected isContentEntity = computed(() => {
+    const e = this.active();
+    return !!e.componentLovType || !!e.contentFiber;
+  });
+  /** Certificate/Brand are identified by a code the user types; a fiber, by
+   *  its name. */
+  protected nameColumnLabel = computed(() => (this.active().componentLovType ? 'Code' : 'Name'));
+
+  /** The field that identifies a new entry: Certificate/Brand by their
+   *  code, every other list by its name/description. */
+  protected identityKey = computed(() => (this.active().componentLovType ? 'lovCode' : 'name'));
+
+  /**
+   * As the user types a new entry in the Add drawer, shows whether that
+   * exact value already exists in this list — confirmed or still in
+   * staging. Exact means the whole value, ignoring case and surrounding
+   * spaces: "NAVY" matches "Navy", but not "NAVY 4874" (the old check
+   * listed anything merely containing what was typed). A match blocks
+   * saving — see draftValid.
+   *
+   * Every creatable list: the Oracle staging lists, Fiber, Certificate /
+   * Brand (compared on code) and every Datatex list. Client-side over the
+   * lists the store already holds, so no extra request. When editing a
+   * staging row, that row's own current value doesn't count.
+   */
+  protected nameMatches = computed<string[]>(() => {
+    const typed = String(this.draft()[this.identityKey()] ?? '').trim().toUpperCase();
+    if (!typed) return [];
+    const key = this.activeKey();
+    const editing = this.editingOid();
+    const candidates = [
+      ...this.store.approvedList(key).flatMap((o) => [o.value, o.label]),
+      ...this.store
+        .pendingList(key)
+        .filter((p) => p.oid !== editing)
+        .flatMap((p) => [p.name, p.lovCode ?? '']),
+    ];
+    const out: string[] = [];
+    for (const c of candidates) {
+      const n = (c ?? '').trim();
+      if (n && n.toUpperCase() === typed && !out.includes(n)) out.push(n);
+    }
+    return out;
+  });
+
+  /**
+   * Every value already in this list — confirmed and staging — shown under
+   * the identity field of the Add drawer so the user can see what exists
+   * before creating something new (UAT: the drawer only ever showed a few
+   * look-alikes). The whole list shows on open and narrows to what
+   * contains the typed text; once nothing matches, the value is unique and
+   * the list goes away. Same candidates nameMatches checks, so a value can
+   * never be blocked as a duplicate without also being listed here.
+   */
+  protected existingValues = computed<{ text: string; pending: boolean }[]>(() => {
+    const key = this.activeKey();
+    const editing = this.editingOid();
+    const seen = new Set<string>();
+    const out: { text: string; pending: boolean }[] = [];
+    const add = (raw: string | null | undefined, pending: boolean) => {
+      const text = (raw ?? '').trim();
+      const k = text.toUpperCase();
+      if (!text || seen.has(k)) return;
+      seen.add(k);
+      out.push({ text, pending });
+    };
+    for (const o of this.store.approvedList(key)) {
+      add(o.value, false);
+      add(o.label, false);
+    }
+    for (const p of this.store.pendingList(key)) {
+      if (p.oid === editing) continue;
+      add(p.name, true);
+      add(p.lovCode, true);
+    }
+    return out.sort((a, b) => a.text.localeCompare(b.text));
+  });
+
+  protected filteredExisting = computed(() => {
+    const typed = String(this.draft()[this.identityKey()] ?? '').trim().toUpperCase();
+    const all = this.existingValues();
+    return typed ? all.filter((v) => v.text.toUpperCase().includes(typed)) : all;
+  });
+
+  protected isExactMatch(text: string): boolean {
+    return text.toUpperCase() === String(this.draft()[this.identityKey()] ?? '').trim().toUpperCase();
+  }
 
   protected async openHistory(row: StagingLovItem): Promise<void> {
     this.historyTarget.set(row);
@@ -170,6 +300,38 @@ export class MasterData {
     }
   }
 
+  // Oracle master-data pull. Bounded to one segment, and armed on first
+  // click because it reaches ERP.
+  protected importPath = computed(() => IMPORT_PATHS[this.activeKey()] ?? null);
+  protected importArmed = signal(false);
+  protected importing = signal(false);
+  private importTimer: ReturnType<typeof setTimeout> | undefined;
+
+  protected async importFromOracle(): Promise<void> {
+    const path = this.importPath();
+    if (!path || this.importing()) return;
+
+    if (!this.importArmed()) {
+      this.importArmed.set(true);
+      clearTimeout(this.importTimer);
+      this.importTimer = setTimeout(() => this.importArmed.set(false), 4000);
+      return;
+    }
+
+    clearTimeout(this.importTimer);
+    this.importArmed.set(false);
+    this.importing.set(true);
+    try {
+      const msg = await this.erp.importSegment(path);
+      this.showNotice(msg);
+      await this.store.reloadEntity(this.activeKey());
+    } catch (err) {
+      this.showNotice(err instanceof Error ? err.message : 'Could not reach Oracle.');
+    } finally {
+      this.importing.set(false);
+    }
+  }
+
   protected showNotice(msg: string): void {
     clearTimeout(this.noticeTimer);
     this.notice.set(msg);
@@ -194,7 +356,9 @@ export class MasterData {
     const q = this.filter().trim().toLowerCase();
     const list = this.store.pendingList(this.activeKey());
     if (!q) return list;
-    return list.filter((r) => r.name.toLowerCase().includes(q));
+    return list.filter(
+      (r) => r.name.toLowerCase().includes(q) || (r.description ?? '').toLowerCase().includes(q),
+    );
   });
 
   protected pendingRows = computed(() => this.pendingRowsAll().slice(0, this.pendingVisible()));
@@ -223,9 +387,117 @@ export class MasterData {
     return f ? MASTER_DATA.find((e) => e.key === f.ref)?.label ?? '' : '';
   });
 
+  // ── Datatex HS codes ────────────────────────────────────────────────
+  //
+  // The catalog the Datatex item forms pick HS codes from. Users can't type
+  // an HS code into an item any more; a missing one is added here and is
+  // then offered in every Datatex form's HS list. One code may carry
+  // several descriptions, so the list groups rows by code.
+  protected hsRows = signal<ApiDatatexHsCodeItem[]>([]);
+  protected hsLoading = signal(false);
+  protected hsError = signal<string | null>(null);
+
+  protected hsGroups = computed(() => {
+    const q = this.filter().trim().toUpperCase();
+    const byCode = new Map<string, ApiDatatexHsCodeItem[]>();
+    for (const r of this.hsRows()) {
+      const list = byCode.get(r.hsCode) ?? [];
+      list.push(r);
+      byCode.set(r.hsCode, list);
+    }
+    return [...byCode.entries()]
+      .map(([code, rows]) => ({ code, display: formatHsCode(code), rows }))
+      .filter(
+        (g) =>
+          !q ||
+          g.code.toUpperCase().includes(q) ||
+          g.display.includes(q) ||
+          g.rows.some((r) => (r.hsCodeDescription ?? '').toUpperCase().includes(q)),
+      )
+      .sort((a, b) => a.code.localeCompare(b.code));
+  });
+
+  protected async loadHsCodes(): Promise<void> {
+    this.hsLoading.set(true);
+    this.hsError.set(null);
+    try {
+      this.hsRows.set(await this.hsApi.searchDatatex());
+    } catch (err) {
+      this.hsError.set(err instanceof ApiError ? err.detail?.detail || err.message : 'Could not load HS codes.');
+    } finally {
+      this.hsLoading.set(false);
+    }
+  }
+
+  // Add drawer
+  protected hsAddOpen = signal(false);
+  protected hsDraftCode = signal('');
+  protected hsDraftDesc = signal('');
+  protected hsSaving = signal(false);
+  protected hsAddError = signal<string | null>(null);
+
+  protected hsCodeValid = computed(() => isValidHsCode(this.hsDraftCode()));
+  /** Descriptions already on file for the code being typed. */
+  protected hsExisting = computed(() =>
+    this.hsCodeValid() ? this.hsRows().filter((r) => r.hsCode === this.hsDraftCode()).map((r) => r.hsCodeDescription) : [],
+  );
+  protected hsDuplicate = computed(() => {
+    const d = this.hsDraftDesc().trim().toUpperCase();
+    return this.hsExisting().some((e) => (e ?? '').trim().toUpperCase() === d);
+  });
+  protected hsCanSave = computed(() => this.hsCodeValid() && !this.hsDuplicate() && !this.hsSaving());
+
+  protected openHsAdd(): void {
+    this.hsDraftCode.set('');
+    this.hsDraftDesc.set('');
+    this.hsAddError.set(null);
+    this.hsAddOpen.set(true);
+  }
+
+  /** Digits only, max 8, dot after the 4th — typed straight into 0000.0000. */
+  protected onHsCodeInput(el: HTMLInputElement): void {
+    const digits = el.value.replace(/\D/g, '').slice(0, 8);
+    const formatted = digits.length > 4 ? `${digits.slice(0, 4)}.${digits.slice(4)}` : digits;
+    if (el.value !== formatted) el.value = formatted;
+    this.hsDraftCode.set(formatted);
+  }
+
+  protected onHsDescInput(el: HTMLInputElement): void {
+    const upper = el.value.toUpperCase();
+    if (el.value !== upper) {
+      const pos = el.selectionStart;
+      el.value = upper;
+      if (pos != null) el.setSelectionRange(pos, pos);
+    }
+    this.hsDraftDesc.set(upper);
+  }
+
+  protected async saveHsCode(): Promise<void> {
+    if (!this.hsCanSave()) return;
+    this.hsSaving.set(true);
+    this.hsAddError.set(null);
+    try {
+      const created = await this.hsApi.createDatatex({
+        hsCode: this.hsDraftCode(),
+        hsCodeDescription: this.hsDraftDesc().trim() || undefined,
+        employeeCode: this.perms.username() || 'unknown',
+        employeeName: this.perms.fullName() || this.perms.username() || 'Unknown',
+      });
+      this.hsAddOpen.set(false);
+      this.showNotice(`HS code ${formatHsCode(created.hsCode)} added — it is now available in the Datatex item forms.`);
+      await this.loadHsCodes();
+    } catch (err) {
+      this.hsAddError.set(err instanceof ApiError ? err.detail?.detail || err.message : 'Could not add this HS code.');
+    } finally {
+      this.hsSaving.set(false);
+    }
+  }
+
   // ── View / tab switching ────────────────────────────────────────────
   protected setView(v: View): void {
     this.view.set(v);
+    if (v === 'hscodes') void this.loadHsCodes();
+    if (v === 'mappings') void this.mp.open();
     this.filter.set('');
     this.showAdd.set(false);
     this.approvedVisible.set(this.approvedPageSize());
@@ -256,8 +528,9 @@ export class MasterData {
 
   // ── Add / Edit flow ──────────────────────────────────────────────────
   protected openAdd(): void {
+    if (this.active().addDisabled) return;
     const init: Record<string, unknown> = {};
-    for (const f of this.active().fields) init[f.key] = f.type === 'yarnGroups' ? [] : '';
+    for (const f of this.active().fields) init[f.key] = f.type === 'yarnGroups' || f.type === 'formTypes' ? [] : '';
     this.draft.set(init);
     this.editingOid.set(null);
     this.addError.set(null);
@@ -265,11 +538,16 @@ export class MasterData {
   }
 
   protected openEdit(row: StagingLovItem): void {
-    const init: Record<string, unknown> = { name: row.name };
+    const init: Record<string, unknown> = {};
     for (const f of this.active().fields) {
-      if (f.key === 'name') continue;
-      if (f.key === 'oidParent') init['oidParent'] = row.oidParent ?? '';
-      if (f.key === 'yarnGroupOids') init['yarnGroupOids'] = row.yarnGroupOids ?? [];
+      switch (f.key) {
+        case 'name': init['name'] = row.name; break;
+        case 'lovCode': init['lovCode'] = row.lovCode ?? row.name; break;
+        case 'description': init['description'] = row.description ?? ''; break;
+        case 'oidParent': init['oidParent'] = row.oidParent ?? ''; break;
+        case 'yarnGroupOids': init['yarnGroupOids'] = row.yarnGroupOids ?? []; break;
+        case 'formTypes': init['formTypes'] = row.formTypes ?? []; break;
+      }
     }
     this.draft.set(init);
     this.editingOid.set(row.oid);
@@ -291,6 +569,32 @@ export class MasterData {
     this.draft.update((d) => ({ ...d, [key]: value }));
   }
 
+  /**
+   * Text draft fields, uppercased as they are typed.
+   *
+   * Master data values are held uppercase, so lowercase input only ever
+   * meant a value that came back looking different from what was entered.
+   * Doing it on input rather than on save is what makes that visible while
+   * there is still a chance to reconsider the wording.
+   *
+   * The element is written directly, ahead of the value binding, so the
+   * caret can be put back — otherwise editing the middle of a word would
+   * throw the cursor to the end on every keystroke.
+   */
+  protected setDraftText(key: string, el: HTMLInputElement): void {
+    const upper = el.value.toUpperCase();
+    if (el.value !== upper) {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const sameLength = upper.length === el.value.length;
+      el.value = upper;
+      // A handful of characters grow when uppercased (ß -> SS); there is
+      // no honest caret position for those, so it stays at the end.
+      if (sameLength && start !== null && end !== null) el.setSelectionRange(start, end);
+    }
+    this.setDraftValue(key, upper);
+  }
+
   protected toggleYarnGroup(oid: number): void {
     this.draft.update((d) => {
       const cur = (d['yarnGroupOids'] as number[]) ?? [];
@@ -299,12 +603,26 @@ export class MasterData {
     });
   }
 
+  protected toggleFormType(code: string): void {
+    this.draft.update((d) => {
+      const cur = (d['formTypes'] as string[]) ?? [];
+      const next = cur.includes(code) ? cur.filter((x) => x !== code) : [...cur, code];
+      return { ...d, formTypes: next };
+    });
+  }
+
+  protected isFormTypeSelected(code: string): boolean {
+    return ((this.draft()['formTypes'] as string[]) ?? []).includes(code);
+  }
+
   protected isYarnGroupSelected(oid: number): boolean {
     return ((this.draft()['yarnGroupOids'] as number[]) ?? []).includes(oid);
   }
 
   protected draftValid = computed(() => {
     const d = this.draft();
+    // An exact duplicate of an existing value can't be created again.
+    if (this.nameMatches().length) return false;
     return this.active().fields.every((f) => {
       if (!f.required) return true;
       const v = d[f.key];
@@ -317,7 +635,9 @@ export class MasterData {
     const entity = this.active();
     const editingOid = this.editingOid();
     const d = this.draft();
-    const name = String(d['name'] ?? '');
+    // Uppercased on input already; repeated here so a path that fills the
+    // draft without an input event cannot slip a lowercase value through.
+    const name = String(d['name'] ?? '').toUpperCase();
     const employeeCode = this.perms.username() || 'unknown';
     const employeeName = this.perms.fullName() || this.perms.username() || 'Unknown';
 
@@ -326,7 +646,27 @@ export class MasterData {
     try {
       let res: { ok: boolean; error?: string };
 
-      if (entity.uggCode) {
+      if (entity.contentFiber) {
+        const body: ContentFiberBody = { fiberName: name, employeeCode, employeeName };
+        res =
+          editingOid != null
+            ? await this.store.updateFiber(entity, editingOid, body)
+            : await this.store.createFiber(entity, body);
+      } else if (entity.componentLovType) {
+        // Certificate / Brand: identified by a code the user types, with an
+        // optional description. Same draft → submit → approve flow as every
+        // other staged value, just on its own endpoint.
+        const body: ContentComponentLovBody = {
+          lovCode: String(d['lovCode'] ?? '').trim().toUpperCase(),
+          description: String(d['description'] ?? '').trim().toUpperCase() || undefined,
+          employeeCode,
+          employeeName,
+        };
+        res =
+          editingOid != null
+            ? await this.store.updateComponentLov(entity, editingOid, body)
+            : await this.store.createComponentLov(entity, body);
+      } else if (entity.uggCode) {
         // Datatex: description is the primary field, no parent-ref/yarn-groups.
         if (editingOid != null) {
           const body: DatatexUpdateStagingLovBody = { description: name, employeeCode, employeeName };
@@ -340,6 +680,10 @@ export class MasterData {
           name,
           oidParent: d['oidParent'] ? String(d['oidParent']) : undefined,
           yarnGroupOids: (d['yarnGroupOids'] as number[]) ?? undefined,
+          // Additive: only COUNT / COUNTTYPE entities carry a formTypes field.
+          formTypes: this.active().fields.some((f) => f.key === 'formTypes')
+            ? ((d['formTypes'] as string[]) ?? [])
+            : undefined,
           employeeCode,
           employeeName,
         };

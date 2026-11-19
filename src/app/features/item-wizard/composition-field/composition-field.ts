@@ -1,5 +1,5 @@
-import { Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import { CdkConnectedOverlay, CdkOverlayOrigin } from '@angular/cdk/overlay';
+import { Component, computed, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { CdkConnectedOverlay, CdkOverlayOrigin, Overlay } from '@angular/cdk/overlay';
 import { Lov, paramsEqual } from '../lov';
 import { WizardStore } from '../wizard-store';
 import { CompositionRow, FieldDef, LovOption } from '../wizard.types';
@@ -11,13 +11,13 @@ const MAX_CONTENT_ITEMS = 5;
   imports: [CdkConnectedOverlay, CdkOverlayOrigin],
   styleUrl: './composition-field.scss',
   template: `
-    <p class="cf__hint">One entry fills 100% automatically. Add more to split the ratio. Max {{ maxItems }} items.</p>
+    <p class="cf__hint">One entry fills 100% automatically. Add more to split the ratio — the first entry auto-balances to the remainder. Max {{ maxItems }} items.</p>
 
-    @for (r of rows(); track r.value) {
+    @for (r of rows(); track r.value; let first = $first) {
       <div class="cf__row">
         <span class="cf__name">{{ r.label }}</span>
         <span class="cf__ratio">
-          <input type="number" min="0" max="100" [value]="r.ratio" [disabled]="single()" (input)="setRatio(r.value, +asInput($event).value)" />
+          <input type="number" min="0" max="100" [value]="r.ratio" [disabled]="first" (input)="setRatio(r.value, +asInput($event).value)" />
           <span>%</span>
         </span>
         <button type="button" class="cf__remove" (click)="remove(r.value)" aria-label="Remove">&#10005;</button>
@@ -35,10 +35,12 @@ const MAX_CONTENT_ITEMS = 5;
           class="cf__search"
           [value]="search()"
           [placeholder]="'Add ' + field().label.toLowerCase() + '…'"
-          (focus)="focused.set(true)"
+          (focus)="onFocus()"
           (blur)="closeSoon()"
           (input)="onSearchInput(asInput($event).value)"
+          (keydown)="onKey($event)"
         />
+        <button type="button" class="cf__refresh" title="Refresh this list" aria-label="Refresh this list" (click)="options.reload()">&#8635;</button>
 
         <ng-template
           cdkConnectedOverlay
@@ -46,11 +48,11 @@ const MAX_CONTENT_ITEMS = 5;
           [cdkConnectedOverlayOpen]="focused()"
           [cdkConnectedOverlayWidth]="triggerWidth()"
           [cdkConnectedOverlayPositions]="overlayPositions"
-          [cdkConnectedOverlayViewportMargin]="8"
+          [cdkConnectedOverlayViewportMargin]="8" [cdkConnectedOverlayScrollStrategy]="scrollStrategy" (detach)="focused.set(false)"
         >
-          <div class="cf__menu">
-            @for (o of available(); track o.value) {
-              <button type="button" class="cf__option" (mousedown)="add(o)">{{ o.label }}</button>
+          <div class="cf__menu" #menu>
+            @for (o of available(); track o.code ?? o.value; let i = $index) {
+              <button type="button" tabindex="-1" class="cf__option" [class.cf__option--hl]="i === highlightIndex()" (mouseenter)="highlightIndex.set(i)" (mousedown)="$event.preventDefault(); add(o)">{{ o.label }}</button>
             } @empty {
               <div class="cf__empty">No matches</div>
             }
@@ -82,8 +84,81 @@ export class CompositionField {
   protected focused = signal(false);
 
   private searchTimer?: ReturnType<typeof setTimeout>;
+  private closeTimer?: ReturnType<typeof setTimeout>;
+
+  // Keeps the open menu attached to its field while the wizard's own panel
+  // scrolls (that panel is registered with cdkScrollable in
+  // item-wizard.html -- without it the CDK only hears window scrolls and
+  // the menu stayed put on screen while its field moved away), and closes
+  // it once the field scrolls out of view rather than leaving it floating
+  // over the header or footer. One instance per component: a strategy
+  // can't be shared between overlays, and each of these components only
+  // ever renders one menu at a time.
+  protected readonly scrollStrategy = inject(Overlay).scrollStrategies.reposition({ autoClose: true });
 
   private trigger = viewChild<ElementRef<HTMLInputElement>>('trigger');
+  protected highlightIndex = signal(0);
+
+  constructor() {
+    // New list (typed search, pick, reload) -> highlight starts at the top.
+    effect(() => {
+      this.available();
+      this.highlightIndex.set(0);
+    });
+    // Keep the highlighted option in view as the arrows move past the edge.
+    effect(() => {
+      const idx = this.highlightIndex();
+      setTimeout(() => document.querySelectorAll<HTMLElement>('.cf__menu .cf__option')[idx]?.scrollIntoView({ block: 'nearest' }), 0);
+    });
+  }
+
+  /**
+   *  ↓ / ↑        open the list, then move the highlight (wraps)
+   *  Home / End   first / last option
+   *  Enter        add the highlighted option
+   *  Esc          close the list, keep focus here
+   */
+  protected onKey(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey) return; // Ctrl+Enter is the wizard's Continue
+    const list = this.available();
+    const open = this.focused();
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        event.preventDefault();
+        if (!open) {
+          this.focused.set(true);
+          return;
+        }
+        if (list.length) {
+          const d = event.key === 'ArrowDown' ? 1 : -1;
+          this.highlightIndex.update((i) => (i + d + list.length) % list.length);
+        }
+        return;
+      case 'Home':
+      case 'End':
+        if (!open || !list.length) return;
+        event.preventDefault();
+        this.highlightIndex.set(event.key === 'Home' ? 0 : list.length - 1);
+        return;
+      case 'Enter': {
+        if (!open) return;
+        const chosen = list[this.highlightIndex()];
+        if (chosen) {
+          event.preventDefault();
+          this.add(chosen);
+        }
+        return;
+      }
+      case 'Escape':
+        if (open) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.focused.set(false);
+        }
+        return;
+    }
+  }
 
   protected readonly overlayPositions = [
     { originX: 'start' as const, originY: 'bottom' as const, overlayX: 'start' as const, overlayY: 'top' as const, offsetY: 4 },
@@ -95,7 +170,9 @@ export class CompositionField {
     return el ? el.getBoundingClientRect().width : 300;
   });
 
-  private options = this.lov.options(
+  // Reloadable from the template's ⟳ button, for values approved in Master
+  // Data after this step was opened -- same as DynamicField's refresh.
+  protected options = this.lov.options(
     computed(() => this.field().lov?.key),
     computed(() => this.store.lovParams(this.field()), { equal: paramsEqual }),
     this.querySearch,
@@ -110,7 +187,6 @@ export class CompositionField {
   }
 
   protected rows = computed<CompositionRow[]>(() => (this.store.value(this.field().key) as CompositionRow[]) ?? []);
-  protected single = computed(() => this.rows().length === 1);
   protected total = computed(() => this.rows().reduce((s, r) => s + (r.ratio || 0), 0));
   protected over = computed(() => this.total() > 100);
   protected atLimit = computed(() => this.rows().length >= MAX_CONTENT_ITEMS);
@@ -123,7 +199,14 @@ export class CompositionField {
   protected asInput = (e: Event) => e.target as HTMLInputElement;
 
   protected closeSoon(): void {
-    setTimeout(() => this.focused.set(false), 150);
+    clearTimeout(this.closeTimer);
+    this.closeTimer = setTimeout(() => this.focused.set(false), 150);
+  }
+
+  /** Cancels a close still pending from a blur a moment ago. */
+  protected onFocus(): void {
+    clearTimeout(this.closeTimer);
+    this.focused.set(true);
   }
 
   protected add(o: LovOption): void {
@@ -143,7 +226,15 @@ export class CompositionField {
   }
 
   private commit(rows: CompositionRow[]): void {
-    const normalized = rows.length === 1 ? [{ ...rows[0], ratio: 100 }] : rows;
-    this.store.setValue(this.field().key, normalized);
+    if (rows.length <= 1) {
+      this.store.setValue(this.field().key, rows.length === 1 ? [{ ...rows[0], ratio: 100 }] : rows);
+      return;
+    }
+    // First row is the auto-balancing entry — its input is disabled in the
+    // template, so it can never be the one setRatio() was called for.
+    const [firstRow, ...rest] = rows;
+    const restTotal = rest.reduce((s, r) => s + (r.ratio || 0), 0);
+    const balanced = Math.min(100, Math.max(0, 100 - restTotal));
+    this.store.setValue(this.field().key, [{ ...firstRow, ratio: balanced }, ...rest]);
   }
 }

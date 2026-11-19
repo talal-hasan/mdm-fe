@@ -26,6 +26,8 @@ export interface Item {
   description: string;
   itemStage: string; // e.g. 'DRAFT', 'APPROVED', 'PENDING_L1', 'PENDING_L2', 'REJECTED'
   itemType: string;
+  // Datatex only: the yarn item type code (RSY, DSY, FIL, MLY, SPX).
+  itemTypeCode?: string;
   uom: string;
   isActive: boolean;
   modified: string | null;
@@ -34,6 +36,11 @@ export interface Item {
 export interface ItemFilters {
   itemCode?: string;
   description?: string;
+  // true = active only, false = inactive only, undefined = both. Sent as
+  // the isActive query param (Oracle) / body field (Datatex) that
+  // /inventory-items and /datatex/yarn/items/search both already document
+  // — see Inventory.fetchPageOracle/fetchPageDatatex.
+  active?: boolean;
 }
 
 export interface ItemSort {
@@ -71,12 +78,37 @@ export interface SubAssembly {
   suggestedInventoryItemOids: number[];
 }
 
+/**
+ * One row of an item's structured content breakdown, as stored when the
+ * item was opened. The detail endpoint returns the original text for each
+ * part rather than the oids — this is a display record, not something the
+ * wizard re-edits.
+ */
+export interface ContentComponentDetail {
+  componentSequence: number;
+  certificateOriginal: string | null;
+  brandOriginal: string | null;
+  prefixOriginal: string | null;
+  fiberOriginal: string | null;
+  postfixOriginal: string | null;
+  ratio: number;
+}
+
 export interface ItemDetail {
   oid: number;
+  // Oracle detail only: the item's buyer (buyer oid + display name).
+  buyerId?: number | null;
+  buyerName?: string | null;
   itemCode: string;
   description: string;
   itemStage: string;
   itemType: string;
+  // Core-owned classification: the subgroup filters evaluate an item's
+  // attributes and tag it. The API has always returned these; nothing in
+  // the portal was reading them, so the tagging was invisible.
+  yarnGroup: string;
+  yarnSubGroup: string;
+  yarnSubGroups: string[];
   uom: string;
   hsCode: string | null;
   hsCodeDesc: string | null;
@@ -84,6 +116,13 @@ export interface ItemDetail {
   isTraceable: boolean;
   isSpecialItem: boolean;
   isImported: boolean;
+  // Which of the four source variants (see item-detail-panel.ts's
+  // SourceVariant/sourceOptions) this item already is — used to preselect
+  // the matching "Add source" pill rather than showing none picked.
+  isLocalItem: boolean;
+  isImportItem: boolean;
+  isThirdPartyItem: boolean;
+  isFreeOfCostItem: boolean;
   isStockItem: boolean;
   isSync: boolean;
   isContentRatioPushToErp: boolean;
@@ -111,6 +150,9 @@ export interface ItemDetail {
   organizationOids: number[];
   subAssemblies: SubAssembly[];
   subAssemblyCount: number;
+  // Structured content breakdown — present on items opened through the
+  // content-master flow, absent (or empty) on older/imported items.
+  contentComponents: ContentComponentDetail[];
   // Free-form yarn attributes (color, shade, count, finish, group, content,
   // ratio, and their OID companions) — keys vary by item type, so this stays
   // a loose record rather than a fixed interface.

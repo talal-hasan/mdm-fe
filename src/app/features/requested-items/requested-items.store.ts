@@ -8,7 +8,10 @@ import { SourceContext } from '../../core/auth/source-context';
 // Rejected (so a rejected item can be corrected and resubmitted, same as
 // the Master Data staging workflow). Only the final APPROVED state leaves
 // this list.
-const APPROVED_STAGE = 'APPROVED';
+// Both final stages leave this list — APPROVED (a reviewer's approval) and
+// AUTOAPPROVED (approved by the similarity check on create). Only APPROVED
+// used to be excluded, so auto-approved Oracle items showed up here.
+const ORACLE_FINAL_STAGES = ['APPROVED', 'AUTOAPPROVED'];
 
 // Datatex Apparel: same idea as Oracle — Draft/InProcess/Rejected all stay
 // here; only the two "final" stages (manual approval and the auto-approve
@@ -25,7 +28,7 @@ export class RequestedItemsStore {
   private get stageOpts(): { excludeStages?: string[]; requireStages?: string[] } {
     return this.sourceCtx.active() === 'datatex-apparel'
       ? { excludeStages: DATATEX_FINAL_STAGES }
-      : { excludeStages: [APPROVED_STAGE] };
+      : { excludeStages: ORACLE_FINAL_STAGES };
   }
 
   readonly query = signal<ItemListQuery>({
@@ -38,6 +41,9 @@ export class RequestedItemsStore {
   readonly total = signal(0);
   readonly loading = signal(false);
   readonly hasMore = signal(false);
+  // False until the first load finishes, so the empty state ("No requests
+  // yet / + New item") is never shown before the list has been fetched.
+  readonly loaded = signal(false);
 
   constructor() {
     afterNextRender(() => {
@@ -49,11 +55,16 @@ export class RequestedItemsStore {
     this.loading.set(true);
     const q = { ...this.query(), pageNumber: 0 };
     this.query.set(q);
-    const res = await this.api.list(q, this.stageOpts);
-    this.items.set(res.items);
-    this.total.set(res.totalElements);
-    this.hasMore.set(!res.last);
-    this.loading.set(false);
+    try {
+      const res = await this.api.list(q, this.stageOpts);
+      this.items.set(res.items);
+      this.total.set(res.totalElements);
+      this.hasMore.set(!res.last);
+    } finally {
+      // A failed request used to leave `loading` stuck on.
+      this.loading.set(false);
+      this.loaded.set(true);
+    }
   }
 
   async loadMore(): Promise<void> {
@@ -62,10 +73,13 @@ export class RequestedItemsStore {
     const nextPage = this.query().pageNumber + 1;
     const q = { ...this.query(), pageNumber: nextPage };
     this.query.set(q);
-    const res = await this.api.list(q, this.stageOpts);
-    this.items.update((c) => [...c, ...res.items]);
-    this.hasMore.set(!res.last);
-    this.loading.set(false);
+    try {
+      const res = await this.api.list(q, this.stageOpts);
+      this.items.update((c) => [...c, ...res.items]);
+      this.hasMore.set(!res.last);
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   patchFilters(patch: Partial<ItemFilters>): void {

@@ -4,7 +4,11 @@ import { AuthService } from './auth';
 import { environment } from '../../../environments/environment';
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const API_PATTERN = new RegExp(`^${escape(environment.apiBaseUrl)}(/.*)?$`, 'i');
+// Matches our own API hosts — main gateway and CMS's separate backend.
+// Similarity is deliberately left out: it's still a mocked/dummy endpoint
+// (see similarity.ts), not a real outbound call yet.
+const OWN_API_BASE_URLS = [environment.apiBaseUrl, environment.cmsApiBaseUrl];
+const API_PATTERN = new RegExp(`^(${OWN_API_BASE_URLS.map(escape).join('|')})(/.*)?$`, 'i');
 
 /** Attaches the current AuthService token to requests aimed at our own
  *  API — mirrors the old includeBearerTokenInterceptor's URL-matching

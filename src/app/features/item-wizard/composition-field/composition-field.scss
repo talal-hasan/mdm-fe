@@ -64,7 +64,32 @@
 
 .cf__add {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 14px;
+
+  .cf__search { flex: 1; }
+}
+
+.cf__refresh {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--mdm-text-2);
+  background: var(--mdm-surface-1);
+  border: 1px solid transparent;
+  border-radius: var(--mdm-radius-sm);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+
+  &:hover { background: var(--mdm-surface-2); color: var(--mdm-accent); }
+  &:active { transform: rotate(180deg); }
 }
 
 .cf__search {
@@ -105,6 +130,11 @@
   background: var(--mdm-page);
   border: 1px dashed var(--mdm-outline-variant);
   border-radius: var(--mdm-radius-sm);
+}
+
+.cf__option.cf__option--hl,
+.cf__option.cf__option--hl:hover {
+  background: var(--mdm-accent-tint);
 }
 
 .cf__option {
@@ -168,4 +198,33 @@
   margin: 8px 0 0;
   font-size: 12px;
   color: var(--mdm-danger);
+}
+
+
+/* ── Visible target ───────────────────────────────────────────────────
+   This control sat on a pale fill with a transparent border, which left it
+   invisible against the glass panel — there was nothing to tell the user
+   where to click. It now matches every other field: near-white, a
+   brand-tinted border, and a focus ring. */
+.cf__search {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 26%, transparent);
+  color: var(--mdm-text);
+  font-weight: 500;
+
+  &::placeholder {
+    color: color-mix(in srgb, var(--mdm-brand-900) 45%, transparent);
+    font-weight: 500;
+  }
+
+  &:hover {
+    background: #fff;
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 42%, transparent);
+  }
+
+  &:focus {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+  }
 }

@@ -5,6 +5,7 @@ import { environment } from '../../../environments/environment';
 import { ItemDetail } from '../inventory/inventory.types';
 import { mapDatatexDetail } from '../inventory/inventory';
 import { SourceContext } from '../../core/auth/source-context';
+import { AuthService } from '../../core/auth/auth';
 
 // ── Similarity check — separate AI service, its own host/port ────────────
 export interface SimilarityMatch {
@@ -108,6 +109,7 @@ const HARDCODED_SIMILARITY_RESULT: SimilarityResult = {
 @Injectable({ providedIn: 'root' })
 export class Similarity {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
 
   /**
    * PRODUCTION NOTE: this service returns a plain {success, ...} body, not
@@ -120,9 +122,30 @@ export class Similarity {
   // Swap the body of this method back to `return this.checkLive(body);`
   // once the service is confirmed working.
   async check(body: SimilarityRequestBody): Promise<SimilarityResult> {
-    void body;
+    this.logRequestForPostman(body);
     await new Promise((r) => setTimeout(r, 400)); // mimic network latency
     return HARDCODED_SIMILARITY_RESULT;
+  }
+
+  /**
+   * TEMP DEBUG: prints exactly what checkLive() would send, so the request
+   * can be replayed in Postman before the live service is wired back in.
+   * Remove once check() is swapped back to calling checkLive() directly.
+   */
+  private logRequestForPostman(body: SimilarityRequestBody): void {
+    const url = `${environment.similarityApiBaseUrl}/similarity`;
+    const token = this.auth.getToken();
+
+    console.groupCollapsed('%c[Similarity] request payload (dummy response returned)', 'color:#0af;font-weight:bold');
+    console.log('Method:', 'POST');
+    console.log('URL:', url);
+    console.log('Headers:', {
+      'Content-Type': 'application/json',
+      Authorization: token ? `Bearer ${token}` : '(no token)',
+    });
+    console.log('Body (object):', body);
+    console.log('Body (JSON):', JSON.stringify(body, null, 2));
+    console.groupEnd();
   }
 
   private async checkLive(body: SimilarityRequestBody): Promise<SimilarityResult> {
@@ -263,20 +286,18 @@ export class InventoryApproval {
   }
 
   /**
-   * History only exists for Datatex Apparel items — Oracle's
-   * /inventory-items has no history endpoint. Returns [] for Oracle rather
-   * than erroring, so callers can check hasHistory instead of try/catching.
+   * Both item sources have a transaction history now —
+   * GET /inventory-items/{oid}/history (Oracle) and
+   * GET /datatex/yarn/items/{oid}/history (Datatex), same
+   * InventoryItemHistoryDto either way.
    */
   get hasHistory(): boolean {
-    return this.isDatatex;
+    return true;
   }
 
   async history(oid: number): Promise<HistoryEntry[]> {
-    if (!this.isDatatex) return [];
     const res = await firstValueFrom(
-      this.http.get<ApiEnvelope<HistoryEntry[]>>(
-        `${environment.apiBaseUrl}/mdm/api/v1/core/datatex/yarn/items/${oid}/history`,
-      ),
+      this.http.get<ApiEnvelope<HistoryEntry[]>>(`${environment.apiBaseUrl}${this.basePath}/${oid}/history`),
     );
     if (res.status !== 'SUCCESS') throw new ApiError(res.message, res.error);
     return res.data ?? [];

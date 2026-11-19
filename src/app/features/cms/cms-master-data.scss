@@ -1,0 +1,524 @@
+:host {
+  display: block;
+  padding: 20px 24px;
+  font-size: 13px;
+  color: var(--mdm-text);
+}
+
+.md__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.md__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.md__loading {
+  font-size: 12px;
+  color: var(--mdm-text-3);
+}
+
+.md__banner {
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  border-radius: var(--mdm-radius-sm);
+
+  &--error {
+    color: var(--mdm-danger);
+    background: var(--mdm-danger-tint);
+    border: 1px solid color-mix(in srgb, var(--mdm-danger) 25%, transparent);
+  }
+}
+
+.md__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: var(--mdm-surface-2);
+  border-radius: 999px;
+  width: fit-content;
+}
+
+.md__tab {
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mdm-text-2);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+
+  &:hover:not(.is-on) {
+    background: var(--mdm-state-hover);
+    color: var(--mdm-text);
+  }
+
+  &.is-on {
+    color: var(--mdm-accent);
+    background: var(--mdm-card);
+    box-shadow: var(--mdm-shadow-sm);
+  }
+}
+
+.md__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.md__add {
+  display: flex;
+  gap: 8px;
+  max-width: 480px;
+  width: 100%;
+}
+
+.md__search {
+  flex: 1;
+  max-width: 320px;
+  height: 40px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--mdm-text);
+  background: var(--mdm-surface-1);
+  border: 1px solid var(--mdm-outline);
+  border-radius: 999px;
+  outline: none;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &::placeholder {
+    color: var(--mdm-text-3);
+  }
+  &:hover {
+    background: var(--mdm-surface-2);
+  }
+  &:focus {
+    background: var(--mdm-card);
+    border-color: var(--mdm-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-accent) 12%, transparent);
+  }
+}
+
+.md__table {
+  background: var(--mdm-card);
+  border: 1px solid var(--mdm-outline-variant);
+  border-radius: var(--mdm-radius);
+  // The syncable tabs' row adds up to 1080px of fixed-width columns
+  // (2 sync + 2 actions + 1 status) before the Name column even gets a
+  // share. Name used to have `min-width: 0`, so on any viewport narrower
+  // than that total it was squeezed to nothing instead of the row
+  // scrolling. `min-width` below (on .md__c--name) stops that collapse;
+  // this auto-scroll is what handles the resulting overflow instead of
+  // clipping it (the old `overflow: hidden` did).
+  overflow-x: auto;
+}
+
+.md__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  min-height: 38px;
+  // No min-width here on purpose: `fit-content` was tried and reverted —
+  // it sizes each row off its OWN content, so a long chemical name made
+  // that one row wider than the rest, throwing off column alignment
+  // between rows and vs. the header. Leaving width unconstrained keeps
+  // every row the same width; the Name column's own min-width (below)
+  // still overflows identically on every row when needed, and .md__table's
+  // overflow-x: auto scrolls that uniformly — same columns, same offsets,
+  // on every row.
+  border-bottom: 1px solid var(--mdm-outline-variant);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &--head {
+    height: 44px;
+    min-height: 44px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--mdm-text-2);
+    background: var(--mdm-surface-1);
+  }
+}
+
+.md__c {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 6px 0;
+
+  &--name {
+    flex: 1.4;
+    min-width: 160px;
+    font-weight: 500;
+  }
+  &--sync {
+    flex: 0 0 130px;
+  }
+  &--status {
+    flex: 0 0 140px;
+  }
+  &--actions {
+    flex: 0 0 340px;
+    white-space: normal;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.md__syncerr {
+  font-size: 11px;
+  color: var(--mdm-danger);
+}
+
+.md__note {
+  font-size: 11.5px;
+  color: var(--mdm-text-3);
+}
+
+.md__actionComment {
+  height: 30px;
+  min-width: 140px;
+  max-width: 180px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.md__empty {
+  padding: 40px 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--mdm-text-3);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border-radius: 8px;
+
+  &--ok {
+    background: var(--mdm-success-tint);
+    color: var(--mdm-success);
+  }
+  &--warn {
+    background: var(--mdm-warning-tint);
+    color: var(--mdm-warning);
+  }
+  &--muted {
+    background: var(--mdm-surface-2);
+    color: var(--mdm-text-2);
+  }
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 20px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mdm-text);
+  background: transparent;
+  border: 1px solid var(--mdm-outline);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    background: var(--mdm-state-hover);
+  }
+  &:active {
+    background: var(--mdm-state-press);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    color: #fff;
+    background: var(--mdm-accent-grad);
+    border-color: transparent;
+    box-shadow: 0 1px 3px rgba(37, 99, 235, 0.3);
+
+    &:hover {
+      filter: brightness(1.07);
+    }
+  }
+
+  &--sm {
+    height: 30px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  &--danger {
+    color: var(--mdm-danger);
+    border-color: var(--mdm-danger);
+
+    &:hover {
+      background: var(--mdm-danger-tint);
+    }
+  }
+}
+
+
+/* ── Live primary action ──────────────────────────────────────────────
+   Gradient that travels on hover, a sheen that sweeps across once, and a
+   lift with a deepening glow. background-image is restated in :hover
+   because the earlier rule's `background` shorthand would otherwise win
+   and flatten the gradient back. Motion is disabled globally under
+   prefers-reduced-motion (styles.scss). */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+  background-size: 190% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--mdm-brand-600) 85%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, background-position 0.55s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  &:hover:not(:disabled) {
+    filter: none;
+    background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+    background-position: 100% 50%;
+    transform: translateY(-1px);
+    box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--mdm-brand-600) 75%, transparent);
+
+    &::after { animation: btn-sweep 0.75s ease; }
+  }
+
+  &:active:not(:disabled) { transform: translateY(0); }
+}
+
+@keyframes btn-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+
+/* ── Filter bar ───────────────────────────────────────────────────────
+   Search, filter and sort controls sit on one row above the table. All of
+   them drive server-side query parameters, so results are correct across
+   every page rather than only the page in view. */
+.md__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.md__filters .md__search {
+  height: 38px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mdm-text);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 20%, transparent);
+  border-radius: 999px;
+  outline: none;
+  min-width: 150px;
+
+  &::placeholder { color: color-mix(in srgb, var(--mdm-brand-900) 45%, transparent); }
+  &:hover { background: rgba(255, 255, 255, 0.96); }
+  &:focus {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+  }
+}
+
+
+
+/* Sortable headers announce themselves as clickable. */
+.md__row--head .md__sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.12s ease;
+
+  &:hover { color: var(--mdm-brand-600); }
+}
+
+/* ── Nothing leaves its column ──
+   A pill is an inline-flex box, which makes it a single atomic inline
+   glyph as far as the cell around it is concerned. `text-overflow:
+   ellipsis` on the cell cannot reach inside it, so an over-long value was
+   hard-clipped mid-character with its rounded background sliced off --
+   which is exactly what reads as one column's value spilling into the
+   next.
+
+   As an inline-block the pill has its own inline formatting context, so
+   it truncates its own text properly, and `max-width: 100%` keeps it
+   inside the cell whatever the value turns out to be.
+
+   Each cell also keeps a right-hand gutter, so a value that fills its
+   column stops short of the next one rather than butting against it.
+   Widths are border-box, so the gutter comes out of the column instead of
+   adding to it -- the header and the rows stay on exactly the same grid.
+*/
+.pill {
+  display: inline-block;
+  max-width: 100%;
+  /* replaces the flex centring that inline-block cannot do */
+  line-height: 24px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md__c {
+  padding-right: 12px;
+}
+
+/* ── Columns sized to their content ──
+   Long names were cut to an ellipsis because every column had a fixed
+   flex basis. The table is now one grid whose tracks are
+   `minmax(max-content, auto)`: never narrower than the widest cell in it
+   -- header included -- and sharing out any width left over. Every row (the header too) is a subgrid spanning
+   all of those tracks, so a column is exactly the same width in the
+   header and in every data row. Nothing wraps; when the columns add up to
+   more than the page, the table scrolls sideways as one piece.
+
+   --md-ncols is set from the template, since the column count depends on
+   whether the tab syncs to ERP. */
+.md__table {
+  display: grid;
+  grid-template-columns: repeat(var(--md-ncols, 7), minmax(max-content, auto));
+  column-gap: 16px;
+  overflow-x: auto;
+}
+
+.md__tableBody {
+  display: contents;
+}
+
+.md__row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+/* History panels and the empty state sit between rows across the full width. */
+.md__tableBody > .dp__body,
+.md__tableBody > .md__empty {
+  grid-column: 1 / -1;
+}
+
+.md__c {
+  min-width: 0;
+  padding-right: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.md__c--actions {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.md__c--muted {
+  color: var(--mdm-text-2);
+}
+
+.pill {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* A status pill explains itself on hover. */
+.pill--hint {
+  cursor: help;
+}
+
+
+/* ── No title row ─────────────────────────────────────────────────────
+   The page title was dropped to give the list more height. The tabs now
+   open the page, with the loading note beside them, and the top padding
+   is trimmed to match. */
+:host {
+  padding-top: 12px;
+}
+
+.md__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+
+  .md__tabs { margin-bottom: 0; }
+}
+
+
+/* ── New-value row ────────────────────────────────────────────────────
+   The row was capped at 480px, so the two fields squeezed the button
+   until its label wrapped onto two lines. The fields now have set widths
+   -- room for a typical value or comment without spanning the page -- and
+   the button sizes to its label, which never wraps. */
+.md__add {
+  max-width: none;
+  width: auto;
+  flex-wrap: wrap;
+  align-items: center;
+
+  .md__search {
+    flex: 0 1 auto;
+    max-width: none;
+  }
+
+  .md__search:first-child {
+    width: 320px;
+  }
+
+  .md__search:nth-child(2) {
+    width: 280px;
+  }
+
+  .btn {
+    flex-shrink: 0;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}

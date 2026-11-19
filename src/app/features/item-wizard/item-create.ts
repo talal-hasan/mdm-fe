@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PreviewComponent, PreviewFiber } from './item-preview';
 import { ApiError } from './api-error';
+import { ContentComponentSelection } from './content-master';
 
 export interface CreateItemRequest {
   formType: string;
@@ -13,6 +14,9 @@ export interface CreateItemRequest {
   processOid?: number;
   countOid?: number;
   countTypeOid?: number;
+  // Yarn (RAW_WHITE) only -- the trailing ply digit off the selected Count
+  // value ("10/1" -> SINGLE, "10/2" -> DOUBLE). See parseFilament.
+  filament?: string;
   colorOid?: number;
   shadeOid?: number;
   uom?: string;
@@ -20,6 +24,10 @@ export interface CreateItemRequest {
   buyerOid?: number;
   organizationOids?: number[];
   fibers?: PreviewFiber[];
+  // Structured content — see PreviewRequest for why only one of these two
+  // is ever populated.
+  contentComponents?: ContentComponentSelection[];
+  contentMasterOid?: string;
   shadeTag?: string;
   specialTreatment?: string;
   strength?: string;
@@ -109,6 +117,36 @@ export class ItemCreate {
       if (err instanceof HttpErrorResponse && err.error) {
         const body = err.error as Partial<ApiCreateResponse>;
         throw new ApiError(body.message ?? err.message, body.error ?? null);
+      }
+      throw err;
+    }
+    if (res.status !== 'SUCCESS') {
+      throw new ApiError(res.message, res.error);
+    }
+    return res.data;
+  }
+
+  /**
+   * PUT /inventory-items/update?oidItem=… — replaces the editable fields of
+   * an existing Oracle item in DRAFT or REJECT, taking the same body as
+   * create (InventoryItemOpenRequest). Unlike create it opens no new item
+   * and runs no similarity check: the item keeps its stage, so a corrected
+   * REJECT item still has to be submitted again from Requested Items.
+   */
+  async update(oidItem: number, body: CreateItemRequest): Promise<CreateItemResult> {
+    let res: ApiCreateResponse;
+    try {
+      res = await firstValueFrom(
+        this.http.put<ApiCreateResponse>(
+          `${environment.apiBaseUrl}/mdm/api/v1/core/inventory-items/update`,
+          body,
+          { params: { oidItem: String(oidItem) } },
+        ),
+      );
+    } catch (err) {
+      if (err instanceof HttpErrorResponse && err.error) {
+        const b = err.error as Partial<ApiCreateResponse>;
+        throw new ApiError(b.message ?? err.message, b.error ?? null);
       }
       throw err;
     }

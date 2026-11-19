@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiError } from './api-error';
+import { ContentComponentSelection } from './content-master';
 
 export interface PreviewFiber {
   fiberOid: number;
@@ -26,6 +27,11 @@ export interface PreviewRequest {
   shadeOid?: number;
   sourceInventoryItemOid?: number;
   fibers?: PreviewFiber[];
+  // Structured content — mutually exclusive with contentMasterOid: the oid
+  // is sent when the user reused an existing master untouched, the rows
+  // when they built or edited a breakdown.
+  contentComponents?: ContentComponentSelection[];
+  contentMasterOid?: string;
   components?: PreviewComponent[];
   tpi?: string;
   isSpecialItem?: boolean;
@@ -48,13 +54,17 @@ interface ApiPreviewResponse {
 export class ItemPreview {
   private readonly http = inject(HttpClient);
 
-  async preview(body: PreviewRequest): Promise<PreviewResult> {
+  /** `oidItem` — the item being edited, sent as ?oidItem= so the preview
+   *  is built for that existing item (e.g. it isn't flagged as a duplicate
+   *  of itself). Left off for a new item. */
+  async preview(body: PreviewRequest, oidItem?: number | null): Promise<PreviewResult> {
     let res: ApiPreviewResponse;
     try {
       res = await firstValueFrom(
         this.http.post<ApiPreviewResponse>(
           `${environment.apiBaseUrl}/mdm/api/v1/core/inventory-items/open/preview`,
           body,
+          oidItem != null ? { params: { oidItem: String(oidItem) } } : {},
         ),
       );
     } catch (err) {

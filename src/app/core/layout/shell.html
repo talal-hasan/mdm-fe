@@ -1,5 +1,5 @@
 <header class="bar">
-  <a class="bar__brand" routerLink="/inventory">
+  <a class="bar__brand" [routerLink]="homeLink()">
     <span class="bar__logo">M</span>
     <span class="bar__brandtext">MDM</span>
   </a>
@@ -47,7 +47,16 @@
         <span class="bar__role">{{ role() }}</span>
       </span>
     </div>
-    <button class="bar__icon" type="button" aria-label="Sign out">&#8677;</button>
+    <button
+    class="bar__icon bar__icon--signout"
+    [class.is-armed]="confirmSignOut()"
+    type="button"
+    [attr.aria-label]="confirmSignOut() ? 'Confirm sign out' : 'Sign out'"
+    [title]="confirmSignOut() ? 'Click again to sign out' : 'Sign out'"
+    (click)="signOut()"
+  >
+    @if (confirmSignOut()) { <span class="bar__signoutText">Sign out?</span> } @else { &#8677; }
+  </button>
   </div>
 </header>
 

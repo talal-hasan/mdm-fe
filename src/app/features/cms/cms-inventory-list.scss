@@ -1,0 +1,1166 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 20px 24px;
+  font-size: 13px;
+  color: var(--mdm-text);
+}
+
+.inv {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  &__title {
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  &__hint {
+    font-size: 12px;
+    color: var(--mdm-text-3);
+  }
+
+  &__hint--error {
+    color: var(--mdm-danger);
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 44px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--mdm-text-2);
+    background: var(--mdm-surface-1);
+    border: 1px solid var(--mdm-outline-variant);
+    border-bottom: 0;
+    border-radius: var(--mdm-radius) var(--mdm-radius) 0 0;
+  }
+
+  &__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--mdm-card);
+    border: 1px solid var(--mdm-outline-variant);
+    border-top: 0;
+    border-radius: 0 0 var(--mdm-radius) var(--mdm-radius);
+    scrollbar-width: thin;
+    scrollbar-color: var(--mdm-outline) transparent;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px;
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    height: 40px;
+    border-bottom: 1px solid var(--mdm-outline-variant);
+    border-left: 3px solid transparent;
+    cursor: pointer;
+    transition: background 0.15s ease, border-left-color 0.15s ease, transform 0.15s ease;
+
+    &:hover {
+      background: var(--mdm-state-hover);
+      border-left-color: var(--mdm-accent);
+    }
+
+    &:active {
+      background: var(--mdm-state-press);
+    }
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__count {
+    font-size: 12px;
+    color: var(--mdm-text-3);
+  }
+
+  &__hint {
+    padding: 24px 16px;
+    font-size: 12px;
+    color: var(--mdm-text-3);
+    text-align: center;
+  }
+
+  &__end {
+    font-size: 12px;
+    color: var(--mdm-text-3);
+  }
+
+  &__footright {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  &__pageLabel {
+    font-size: 12px;
+    color: var(--mdm-text-2);
+  }
+
+  &__per {
+    font-size: 12px;
+    color: var(--mdm-text-2);
+
+    select {
+      height: 32px;
+      margin-left: 8px;
+      padding: 0 8px;
+      font: inherit;
+      font-size: 12px;
+      background: var(--mdm-surface-1);
+      border: 1px solid var(--mdm-outline);
+      border-radius: 8px;
+      outline: none;
+
+      &:focus {
+        border-color: var(--mdm-accent);
+      }
+    }
+  }
+}
+
+.cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &--code {
+    width: 170px;
+    flex: 0 0 170px;
+    font-family: 'Roboto Mono', 'Fira Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--mdm-accent);
+  }
+  &--desc {
+    /* `flex: 1 1 0` -- NOT `1 1 auto`. With an `auto` basis the column's
+       starting width is whatever text the cell happens to hold, so a row
+       with a long description laid its columns out in different places
+       than the row above it, and than the header. A zero basis makes the
+       width a pure function of the container, which is what ties the
+       header and every row to the same grid. */
+    flex: 1 1 0;
+    /* This floor IS the column width: the row is laid out at its own
+       min-content width, so there is no free space to grow into until the
+       screen is wider than the table. 360px carries about 48 characters
+       of the bold row face -- enough for the great majority of item
+       descriptions -- and anything longer ellipsizes with the full text
+       on hover, rather than shoving the next column sideways. */
+    min-width: 360px;
+    color: var(--mdm-text);
+  }
+  &--mod {
+    width: 110px;
+    flex: 0 0 110px;
+    color: var(--mdm-text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  &--group {
+    width: 160px;
+    flex: 0 0 160px;
+    color: var(--mdm-text-2);
+  }
+  &--status {
+    width: 160px;
+    flex: 0 0 160px;
+  }
+  &--actions {
+    width: 360px;
+    flex: 0 0 360px;
+    white-space: normal;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border-radius: 8px;
+
+  &--ok {
+    background: var(--mdm-success-tint);
+    color: var(--mdm-success);
+  }
+  &--warn {
+    background: var(--mdm-warning-tint);
+    color: var(--mdm-warning);
+  }
+  &--muted {
+    background: var(--mdm-surface-2);
+    color: var(--mdm-text-2);
+  }
+}
+
+/* A plain label, not a hover target: it used to carry a tooltip
+   explaining that no resubmit API exists yet, which is our problem to
+   solve rather than something to tell the user about. */
+.inv__rejectedNote {
+  font-size: 12px;
+  color: var(--mdm-danger);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 20px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mdm-text);
+  background: transparent;
+  border: 1px solid var(--mdm-outline);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &:hover {
+    background: var(--mdm-state-hover);
+  }
+  &:active {
+    background: var(--mdm-state-press);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    color: #fff;
+    background: var(--mdm-accent-grad);
+    border-color: transparent;
+    box-shadow: 0 1px 3px rgba(37, 99, 235, 0.3);
+
+    &:hover {
+      background: var(--mdm-accent-grad);
+      filter: brightness(1.07);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+    }
+    &:active {
+      filter: brightness(0.97);
+    }
+  }
+
+  &--sm {
+    height: 30px;
+    padding: 0 12px;
+    font-size: 12px;
+    margin-right: 6px;
+  }
+
+  &--accent {
+    color: var(--mdm-accent);
+    background: var(--mdm-accent-tint);
+    border-color: var(--mdm-accent);
+    font-weight: 600;
+  }
+}
+
+@media (max-width: 900px) {
+  :host {
+    padding: 16px;
+  }
+  .cell--group {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .cell--mod {
+    display: none;
+  }
+  .cell--code {
+    width: 110px;
+    flex: 0 0 110px;
+  }
+  .inv__top {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .inv__foot {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .inv__footright {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 560px) {
+  .inv__head {
+    display: none;
+  }
+  .inv__row {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 12px 16px;
+    gap: 6px;
+  }
+  .cell--code,
+  .cell--desc,
+  .cell--sync,
+  .cell--zdhc,
+  .cell--status,
+  .cell--actions {
+    width: auto;
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+}
+
+
+/* ── Glass surfaces ───────────────────────────────────────────────────
+   The page carries an ambient brand gradient (see styles.scss), so list
+   cards are translucent and blurred rather than opaque white — they read
+   as panes floating over the wash. `backdrop-filter` degrades gracefully:
+   without it the card is simply a lighter solid, still legible. */
+.inv__body, .inv__head {
+  background: var(--mdm-card-glass);
+  -webkit-backdrop-filter: var(--mdm-glass-blur);
+  backdrop-filter: var(--mdm-glass-blur);
+  border: 1px solid var(--mdm-glass-border);
+  box-shadow: var(--mdm-shadow-lg);
+}
+
+/* Column header: tinted brand band with a lit hairline under it, so the
+   eye lands on the header before the rows. */
+.inv__head {
+  position: relative;
+  color: var(--mdm-brand-800);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--mdm-brand-500) 14%, #fff) 0%,
+    color-mix(in srgb, var(--mdm-brand-500) 7%, #fff) 100%
+  );
+  border-bottom: 0;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--mdm-brand-500) 55%, transparent), transparent);
+  }
+}
+
+/* Rows gain a brand edge on hover — motion toward the content, not a
+   flat grey wash. */
+.inv__body .inv__row {
+  position: relative;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--mdm-accent-grad);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  &:hover::before { opacity: 1; }
+}
+
+/* The header and body are one continuous card, so the body keeps no top
+   border — the shorthand above would otherwise re-add it and draw a double
+   line along the seam. */
+.inv__body { border-top: 0; }
+
+
+/* ── Live primary action ──────────────────────────────────────────────
+   Gradient that travels on hover, a sheen that sweeps across once, and a
+   lift with a deepening glow. background-image is restated in :hover
+   because the earlier rule's `background` shorthand would otherwise win
+   and flatten the gradient back. Motion is disabled globally under
+   prefers-reduced-motion (styles.scss). */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+  border: 0;
+  background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+  background-size: 190% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--mdm-brand-600) 85%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, background-position 0.55s ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.42) 50%, transparent 68%);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+
+  &:hover:not(:disabled) {
+    filter: none;
+    background-image: linear-gradient(115deg, var(--mdm-brand-600) 0%, var(--mdm-brand-500) 40%, var(--mdm-violet-500) 100%);
+    background-position: 100% 50%;
+    transform: translateY(-1px);
+    box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--mdm-brand-600) 75%, transparent);
+
+    &::after { animation: btn-sweep 0.75s ease; }
+  }
+
+  &:active:not(:disabled) { transform: translateY(0); }
+}
+
+@keyframes btn-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+
+/* ── Compact two-line heading ─────────────────────────────────────────
+   Name and scope stacked on tight leading, so the pair occupies about the
+   same height a single 18px line did while carrying twice the
+   information. The name takes the brand gradient as ink. */
+.inv__titleWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.15;
+}
+
+.inv__title {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(100deg, var(--mdm-brand-700), var(--mdm-violet-500) 70%, #ec4899);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  /* Fallback for engines that ignore background-clip on text */
+  @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+    color: var(--mdm-brand-700);
+  }
+}
+
+.inv__subtitle {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--mdm-violet-500) 72%, var(--mdm-text-3));
+}
+
+
+/* ── Shared list-view theme ───────────────────────────────────────────
+   Cards, headers, filters and secondary buttons are declared identically
+   across Inventory / Requested / Master data / CMS so the four screens
+   read as one product. */
+
+/* Filter inputs were dissolving into the page: near-white fill, a real
+   brand-tinted border and a legible placeholder fix that. */
+.inv__search, .inv__filters input {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 20%, transparent);
+  box-shadow: 0 1px 2px rgba(18, 34, 77, 0.05);
+  color: var(--mdm-text);
+  font-weight: 500;
+
+  &::placeholder {
+    color: color-mix(in srgb, var(--mdm-brand-900) 45%, transparent);
+    font-weight: 500;
+  }
+
+  &:hover { background: rgba(255, 255, 255, 0.96); }
+
+  &:focus {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+  }
+}
+
+/* Secondary buttons: glass, matching the wizard's Back control. */
+.btn:not(.btn--primary) {
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 22%, transparent);
+  color: var(--mdm-brand-800);
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.9);
+    border-color: color-mix(in srgb, var(--mdm-brand-500) 38%, transparent);
+  }
+}
+
+.inv__body, .inv__head {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.75) inset,
+    0 6px 18px -14px color-mix(in srgb, var(--mdm-brand-900) 55%, transparent);
+}
+
+
+/* ── Flat cards ───────────────────────────────────────────────────────
+   Shadows removed app-wide: with translucent surfaces over the page wash,
+   the drop shadow was the thing making cards read as floating panels. The
+   border and the fill carry the separation instead. */
+.inv__body, .inv__head {
+  box-shadow: none;
+}
+
+
+/* ── Row typography ───────────────────────────────────────────────────
+   The item code was set two sizes smaller than everything beside it, which
+   made the first column read as a footnote rather than the row's identity.
+   It keeps the monospace face (codes are compared character by character)
+   but takes the row's own size. The description carries the row, so it is
+   the one bold thing in it. */
+.inv__body .cell--code {
+  font-size: inherit;
+}
+
+.inv__body .cell--desc {
+  font-weight: 600;
+  color: var(--mdm-text);
+}
+
+
+/* ── Filter bar ───────────────────────────────────────────────────────
+   Search, filter and sort controls sit on one row above the table. All of
+   them drive server-side query parameters, so results are correct across
+   every page rather than only the page in view. */
+.inv__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.inv__search {
+  height: 38px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mdm-text);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 20%, transparent);
+  border-radius: 999px;
+  outline: none;
+  min-width: 150px;
+
+  &::placeholder { color: color-mix(in srgb, var(--mdm-brand-900) 45%, transparent); }
+  &:hover { background: rgba(255, 255, 255, 0.96); }
+  &:focus {
+    background: #fff;
+    border-color: var(--mdm-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdm-brand-500) 15%, transparent);
+  }
+}
+
+.inv__search--wide { flex: 1 1 240px; min-width: 200px; }
+
+/* Sortable headers announce themselves as clickable. */
+.inv__head .inv__sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.12s ease;
+
+  &:hover { color: var(--mdm-brand-600); }
+}
+
+/* ── One scroller, one width ──
+   The header used to be a sibling of the body, and only the body carried
+   an overflow. Once the columns were wider than the viewport the rows
+   scrolled sideways on their own and the header stayed where it was, so
+   every label sat above the wrong data.
+
+   The header is now a row inside the scrolling body -- the same shape
+   Requested Items and Master data already use, and the reason neither of
+   them has ever had this bug. It is sticky against the body's top edge,
+   so it still holds during vertical scroll, and it cannot drift
+   horizontally because it is laid out in the same container, against the
+   same containing block, as every row beneath it.
+
+   Every column then declares an explicit `min-width` matching its width.
+   That makes the intrinsic minimum of a row a plain sum of fixed numbers
+   rather than something derived from whatever text a cell happens to
+   hold -- so the header and the rows arrive at the identical width, and
+   the row can no longer be narrower than the cells inside it (which is
+   what pushed the action buttons out past the card's right edge). */
+.inv__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--mdm-glass-border);
+  border-radius: var(--mdm-radius);
+  scrollbar-width: thin;
+  scrollbar-color: var(--mdm-outline) transparent;
+}
+
+/* The body owns the card frame now, so the header drops its own. The 3px
+   transparent left border is not decoration: every row carries one (it is
+   what the hover accent paints into), and without a matching one here the
+   header would sit exactly 3px left of the columns it labels. */
+.inv__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+}
+
+.inv__head,
+.inv__body .inv__row {
+  width: auto;
+  min-width: min-content;
+}
+
+/* Is Sync, ZDHC Level and Status were all 160px because they shared one
+   class. They hold very different things -- "ORACLE: INTERFACED,
+   DATATEX: PENDING" against "Level 1" -- so they now size to what they
+   actually carry. That reclaims enough width for the Inventory view to
+   fit without a horizontal scrollbar at all. */
+.cell--sync {
+  width: 170px;
+  flex: 0 0 170px;
+}
+
+.cell--zdhc {
+  width: 110px;
+  flex: 0 0 110px;
+  color: var(--mdm-text-2);
+}
+
+.cell--status {
+  width: 150px;
+  flex: 0 0 150px;
+}
+
+.cell--actions {
+  width: 300px;
+  flex: 0 0 300px;
+}
+
+/* Every column declares a floor equal to its width, so a row's intrinsic
+   minimum is a sum of fixed numbers rather than something derived from
+   its text. The header and the rows therefore arrive at the same width,
+   and a row can never be narrower than the cells inside it -- which is
+   what pushed the action buttons out past the card's right edge. */
+.cell--code { min-width: 170px; }
+.cell--mod { min-width: 110px; }
+.cell--group { min-width: 160px; }
+.cell--sync { min-width: 170px; }
+.cell--zdhc { min-width: 110px; }
+.cell--status { min-width: 150px; }
+.cell--actions { min-width: 300px; }
+
+@media (max-width: 720px) {
+  .cell--code { min-width: 110px; }
+}
+
+/* Stacked one per line below this width, so the floors would only force a
+   horizontal scrollbar onto a screen with no room for one. */
+@media (max-width: 560px) {
+  .cell--code,
+  .cell--desc,
+  .cell--sync,
+  .cell--zdhc,
+  .cell--status,
+  .cell--actions {
+    min-width: 0;
+  }
+}
+
+/* ── Nothing leaves its column ──
+   A pill is an inline-flex box, which makes it a single atomic inline
+   glyph as far as the cell around it is concerned. `text-overflow:
+   ellipsis` on the cell cannot reach inside it, so an over-long value was
+   hard-clipped mid-character with its rounded background sliced off --
+   which is exactly what reads as one column's value spilling into the
+   next.
+
+   As an inline-block the pill has its own inline formatting context, so
+   it truncates its own text properly, and `max-width: 100%` keeps it
+   inside the cell whatever the value turns out to be.
+
+   Each cell also keeps a right-hand gutter, so a value that fills its
+   column stops short of the next one rather than butting against it.
+   Widths are border-box, so the gutter comes out of the column instead of
+   adding to it -- the header and the rows stay on exactly the same grid.
+*/
+.pill {
+  display: inline-block;
+  max-width: 100%;
+  /* replaces the flex centring that inline-block cannot do */
+  line-height: 24px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell {
+  padding-right: 12px;
+}
+
+/* ── Fixed columns ──
+   Flexbox was the wrong tool for this table and no amount of tuning was
+   going to make it right. A flex item's width is negotiated from its own
+   content -- through the flex basis, through shrink factors, through
+   min-content contributions -- so the header and each row were three
+   separate negotiations that happened to agree only when the content was
+   short enough. That is why the row with the longest description kept
+   pushing every column after it out of line.
+
+   The header and the rows are now CSS grids over one shared track list.
+   A track is a width, full stop: no content in any cell can widen it, so
+   there is nothing left to negotiate and nothing left to drift. The
+   header and the rows read the identical `--inv-cols` value, so they
+   cannot disagree even in principle.
+
+   Description is `minmax(360px, 1fr)` -- 360px fixed, growing only into
+   space the whole table has spare. `1fr` distributes free space, which is
+   a property of the row's width, not of the cell's text. */
+.inv {
+  /*          code   description          modified supplier itemType make   sync   zdhc   status */
+  --inv-cols: 170px  minmax(360px, 1fr)   110px    160px    160px    160px  170px  110px  150px;
+}
+
+.inv--req {
+  --inv-cols: 170px minmax(360px, 1fr) 110px 160px 160px 160px 170px 110px 150px 300px;
+}
+
+.inv__head,
+.inv__body .inv__row {
+  display: grid;
+  grid-template-columns: var(--inv-cols);
+  gap: 12px;
+  align-items: center;
+  width: auto;
+  /* min-content of a fixed track list is the sum of those fixed numbers
+     -- never the content. Every row therefore resolves to the same width
+     and the table scrolls as one piece. */
+  min-width: min-content;
+}
+
+/* Cells no longer size themselves at all; the track decides. `min-width:
+   0` is the important one -- a grid item defaults to a content-based
+   minimum, which is precisely the influence being removed here. */
+.inv__head > .cell,
+.inv__body .inv__row > .cell {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Hiding a column removes its item, and the remaining items would slide
+   into the wrong tracks -- so each breakpoint restates the track list
+   without the tracks it drops. */
+@media (max-width: 900px) {
+  /* supplier, functional use, manufacturer hidden (all .cell--group) */
+  .inv { --inv-cols: 170px minmax(300px, 1fr) 110px 170px 110px 150px; }
+  .inv--req { --inv-cols: 170px minmax(300px, 1fr) 110px 170px 110px 150px 300px; }
+}
+
+@media (max-width: 720px) {
+  /* + modified hidden, narrower code */
+  .inv { --inv-cols: 110px minmax(220px, 1fr) 170px 110px 150px; }
+  .inv--req { --inv-cols: 110px minmax(220px, 1fr) 170px 110px 150px 300px; }
+}
+
+/* Below this the header is hidden and each row stacks one value per
+   line, which is a list rather than a table -- back to flex. */
+@media (max-width: 560px) {
+  .inv__body .inv__row {
+    display: flex;
+    min-width: 0;
+  }
+}
+
+
+/* ── Sync result banner ───────────────────────────────────────────────
+   A failed ERP sync used to be silent: the call rejected, nothing was
+   shown, and the list reloaded as if it had worked. */
+.inv__notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--mdm-success);
+  background: var(--mdm-success-tint);
+  border-radius: var(--mdm-radius-sm);
+
+  &--bad {
+    color: var(--mdm-danger);
+    background: var(--mdm-danger-tint);
+  }
+}
+
+.inv__noticeClose {
+  margin-left: auto;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  opacity: 0.65;
+
+  &:hover { opacity: 1; }
+}
+
+
+/* ── Columns sized to their content ──
+   The fixed track list above cut long values (descriptions, supplier and
+   manufacturer names) to an ellipsis. The scrolling body is now the grid:
+   each track is `minmax(max-content, auto)`: never narrower than the
+   widest value in it -- header included -- and sharing out whatever width
+   is left over. (A plain `auto` track is not enough: the cells carry
+   `min-width: 0`, which lets an `auto` track shrink below its content.)
+   The header and every row are subgrids over those same tracks, so a
+   column's width is identical in the header and in every row by
+   construction. Nothing wraps; when the columns add up to more than the
+   page, header and rows scroll sideways together. */
+.inv { --inv-ncols: 10; }
+.inv--req { --inv-ncols: 11; }
+
+.inv__body {
+  display: grid;
+  grid-template-columns: repeat(var(--inv-ncols), minmax(max-content, auto));
+  grid-auto-rows: max-content;
+  align-content: start;
+  column-gap: 12px;
+}
+
+.inv__head,
+.inv__body .inv__row {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: 12px;
+  min-width: 0;
+}
+
+.inv__body > .inv__hint {
+  grid-column: 1 / -1;
+}
+
+.inv__head > .cell,
+.inv__body .inv__row > .cell {
+  min-width: 0;
+  max-width: none;
+  padding-right: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.cell--actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.pill {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.cell--statusAt {
+  color: var(--mdm-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* ── Requested Items: pinned Description and Actions ──────────────────
+   With this many columns the action buttons sat off-screen to the right.
+   Actions is pinned to the right edge, so it is always in view.
+   Description is pinned to the left edge: at rest Item Code shows before
+   it as usual, and once the table scrolls sideways Item Code slides under
+   Description, which stays as the first visible column. Everything
+   between them scrolls.
+
+   A pinned cell needs an opaque fill, or the columns scrolling beneath it
+   show through -- and an opaque cell can never match the translucent
+   glass the rest of the table sits on. So in this view the table itself
+   is solid white, and the pinned cells (and their hover tint) use the
+   same white and the same tint as the rows they sit in.
+
+   Each pinned cell also spans the gap beside it (padding plus a matching
+   negative margin, so its column keeps the same width). Without that,
+   scrolled text would show through the gaps. The gaps are 12px between
+   columns and 16px at the row ends, which is exactly what is used here:
+   any more and the cell paints over the end of the item code. */
+@media (min-width: 561px) {
+  .inv--req .inv__body {
+    background: var(--mdm-card);
+  }
+
+  .inv--req {
+    .inv__head > .cell--code,
+    .inv__body .inv__row > .cell--code,
+    .inv__head > .cell--desc,
+    .inv__body .inv__row > .cell--desc,
+    .inv__head > .cell--actions,
+    .inv__body .inv__row > .cell--actions {
+      position: sticky;
+      z-index: 1;
+      align-self: stretch;
+      display: flex;
+      align-items: center;
+      background: var(--mdm-card);
+      transition: background 0.15s ease;
+    }
+
+    /* Item Code is pinned at the left edge, and Description right after
+       it. The description's offset is the code cell's own rendered width
+       (--inv-code-box, measured in the component), less the 12px gap the
+       two cells both span. */
+    .inv__head > .cell--code,
+    .inv__body .inv__row > .cell--code {
+      left: 0;
+      padding-left: 16px;
+      margin-left: -16px;
+      padding-right: 12px;
+      margin-right: -12px;
+    }
+
+    .inv__head > .cell--desc,
+    .inv__body .inv__row > .cell--desc {
+      left: calc(var(--inv-code-box, 0px) - 12px);
+      padding-left: 12px;
+      margin-left: -12px;
+      padding-right: 12px;
+      margin-right: -12px;
+      /* hairline divider, plus a soft fade over what scrolls beneath */
+      box-shadow:
+        inset -1px 0 0 var(--mdm-outline-variant),
+        6px 0 8px -6px rgba(18, 34, 77, 0.12);
+    }
+
+    .inv__head > .cell--actions,
+    .inv__body .inv__row > .cell--actions {
+      right: 0;
+      padding-left: 12px;
+      margin-left: -12px;
+      padding-right: 16px;
+      margin-right: -16px;
+      box-shadow:
+        inset 1px 0 0 var(--mdm-outline-variant),
+        -6px 0 8px -6px rgba(18, 34, 77, 0.12);
+    }
+
+    /* The header's tinted band carries on under its pinned cells. The
+       gradient runs top to bottom over a full-height cell, so it lines up
+       with the band either side exactly. */
+    .inv__head > .cell--code,
+    .inv__head > .cell--desc,
+    .inv__head > .cell--actions {
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--mdm-brand-500) 14%, #fff) 0%,
+        color-mix(in srgb, var(--mdm-brand-500) 7%, #fff) 100%
+      );
+    }
+
+    /* the header's bottom hairline stays above the pinned cells */
+    .inv__head::after {
+      z-index: 2;
+    }
+
+    /* Row hover tints the pinned cells with the same wash as the row. */
+    .inv__body .inv__row:hover > .cell--code,
+    .inv__body .inv__row:hover > .cell--desc,
+    .inv__body .inv__row:hover > .cell--actions {
+      background: linear-gradient(var(--mdm-state-hover), var(--mdm-state-hover)), var(--mdm-card);
+    }
+    .inv__body .inv__row:active > .cell--code,
+    .inv__body .inv__row:active > .cell--desc,
+    .inv__body .inv__row:active > .cell--actions {
+      background: linear-gradient(var(--mdm-state-press), var(--mdm-state-press)), var(--mdm-card);
+    }
+  }
+}
+
+/* ── Compact row actions ──────────────────────────────────────────────
+   Sized to sit inside a 40px row, so the pinned Actions column stays
+   narrow. An ERP the item already reached shows as a small done tag
+   rather than a full-size disabled button. */
+.act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--mdm-brand-700);
+  background: var(--mdm-card);
+  border: 1px solid color-mix(in srgb, var(--mdm-brand-500) 28%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--mdm-accent-tint);
+    border-color: var(--mdm-accent);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: progress;
+  }
+
+  &--primary {
+    color: var(--mdm-accent);
+    background: var(--mdm-accent-tint);
+    border-color: color-mix(in srgb, var(--mdm-accent) 45%, transparent);
+  }
+}
+
+.act__done,
+.act__rejected {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 999px;
+}
+
+.act__done {
+  color: var(--mdm-success);
+  background: var(--mdm-success-tint);
+}
+
+.act__rejected {
+  color: var(--mdm-danger);
+  background: var(--mdm-danger-tint);
+}
+
+.act__note {
+  font-size: 11.5px;
+  color: var(--mdm-text-3);
+  white-space: nowrap;
+}
+
+
+/* ── No title row ─────────────────────────────────────────────────────
+   The page title was dropped to give the list more height. The filters
+   now open the page, sized to share one row, with New Item at its end. */
+:host {
+  padding-top: 12px;
+}
+
+.inv__filters {
+  margin-bottom: 0;
+  gap: 8px;
+
+  > .search-clear,
+  > .inv__search {
+    flex: 1 1 130px;
+    min-width: 120px;
+  }
+
+  > .search-clear:has(.inv__search--wide) {
+    flex: 2 1 200px;
+  }
+
+  > select.inv__search {
+    flex: 0 1 auto;
+  }
+}
+
+.inv__new {
+  flex-shrink: 0;
+  height: 38px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* The wrapper sets the width; the input inside just fills it. */
+.inv__filters > .search-clear > .inv__search {
+  min-width: 0;
+}
+
+/* ── Column filters ───────────────────────────────────────────────────
+   Date filters carry a small caption, since an empty date input reads
+   only "dd/mm/yyyy" and says nothing about which column it filters. */
+.inv__date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+
+  > .inv__search {
+    min-width: 0;
+    width: 140px;
+  }
+}
+
+.inv__dateLabel {
+  font-size: 11.5px;
+  color: var(--mdm-text-3);
+  white-space: nowrap;
+}
+
+.inv__clear {
+  flex-shrink: 0;
+  height: 38px;
+  white-space: nowrap;
+}
+
+/* A sync status pill explains itself on hover, as in Master data. */
+.pill--hint {
+  cursor: help;
+}

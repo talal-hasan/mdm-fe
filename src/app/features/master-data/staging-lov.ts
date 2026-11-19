@@ -54,6 +54,7 @@ export interface StagingLovItem {
   description: string | null;
   oidParent: string | null;
   yarnGroupOids: number[];
+  formTypes?: string[]; // COUNT / COUNTTYPE only
   lovStage: LovStage;
   reason: string | null; // rejection reason, set when lovStage is REJECT
   isActive: boolean;
@@ -69,6 +70,11 @@ export interface StagingLovItem {
   uggCode?: string;
   companyCode?: string;
   erpSourceName?: string;
+  // Content component LOVs (Certificate/Brand) only — those rows are keyed
+  // by an explicit code the user types, which `code` above (an Oracle
+  // sync artefact) is not. Kept separate so editing a row reloads the
+  // right value into the form.
+  lovCode?: string;
 }
 
 export interface CreateStagingLovBody {
@@ -76,7 +82,9 @@ export interface CreateStagingLovBody {
   name: string;
   description?: string;
   oidParent?: string;
-  yarnGroupOids?: number[];
+  yarnGroupOids?: (number | string)[];
+  /** Form codes (RAW_WHITE, ...). Only used for COUNT and COUNTTYPE staging. */
+  formTypes?: string[];
   comments?: string;
   employeeCode: string;
   employeeName: string;
@@ -88,7 +96,8 @@ export interface UpdateStagingLovBody {
   name: string;
   description?: string;
   oidParent?: string;
-  yarnGroupOids?: number[];
+  yarnGroupOids?: (number | string)[];
+  formTypes?: string[];
   comments?: string;
   employeeCode: string;
   employeeName: string;

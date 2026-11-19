@@ -7,12 +7,14 @@ import { Permission } from '../../core/auth/permission';
 import { SourceContext } from '../../core/auth/source-context';
 import { Similarity, SimilarityResult, SIMILARITY_AUTO_APPROVE_THRESHOLD } from './similarity';
 import { Item } from '../inventory/inventory.types';
+import { CmsInventoryList } from '../cms/cms-inventory-list';
+import { ErpSync } from '../system/erp-sync';
 
 type WorkflowKind = 'submit' | 'approve' | 'reject';
 
 @Component({
   selector: 'app-requested-items',
-  imports: [RouterLink, ItemDetailPanel],
+  imports: [RouterLink, ItemDetailPanel, CmsInventoryList],
   providers: [RequestedItemsStore],
   templateUrl: './requested-items.html',
   styleUrl: './requested-items.scss',
@@ -23,6 +25,39 @@ export class RequestedItems {
   protected sourceCtx = inject(SourceContext);
   private inventory = inject(Inventory);
   private similarityApi = inject(Similarity);
+  private erp = inject(ErpSync);
+
+  // Approval already pushes an item to Oracle. This is the retry for the
+  // ones that did not land -- the endpoint syncs every approved item still
+  // waiting to be sent. It reaches ERP, so it arms on the first click and
+  // only fires on the second.
+  protected pushArmed = signal(false);
+  protected pushing = signal(false);
+  private pushTimer: ReturnType<typeof setTimeout> | undefined;
+
+  protected async pushToOracle(): Promise<void> {
+    if (this.pushing()) return;
+
+    if (!this.pushArmed()) {
+      this.pushArmed.set(true);
+      clearTimeout(this.pushTimer);
+      this.pushTimer = setTimeout(() => this.pushArmed.set(false), 4000);
+      return;
+    }
+
+    clearTimeout(this.pushTimer);
+    this.pushArmed.set(false);
+    this.pushing.set(true);
+    try {
+      const msg = await this.erp.pushApprovedItems();
+      this.notice.set(msg);
+      await this.store.reload();
+    } catch (err) {
+      this.notice.set(err instanceof Error ? err.message : 'Could not reach Oracle.');
+    } finally {
+      this.pushing.set(false);
+    }
+  }
 
   constructor() {
     // One-shot notice from ItemWizard.submit() when an item was routed here
@@ -31,8 +66,16 @@ export class RequestedItems {
     // reliable by the time this lazy-loaded component's constructor runs,
     // so history.state (which Router.navigate's `state` option writes to)
     // is the robust way to read it here.
-    const incoming = (history.state as Record<string, unknown> | undefined)?.['notice'];
-    if (typeof incoming === 'string') this.showNotice(incoming);
+    const state = history.state as Record<string, unknown> | undefined;
+    const incoming = state?.['notice'];
+    if (typeof incoming === 'string') {
+      this.showNotice(incoming);
+      // One-shot: the browser keeps history.state across a page refresh,
+      // so without removing it the same notice came back on every reload.
+      // The rest of the state (the router's own navigationId) is kept.
+      const { notice: _consumed, ...rest } = state ?? {};
+      history.replaceState(rest, '');
+    }
   }
 
   protected readonly threshold = SIMILARITY_AUTO_APPROVE_THRESHOLD;
@@ -70,6 +113,12 @@ export class RequestedItems {
   protected onText(key: 'itemCode' | 'description', value: string): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.store.patchFilters({ [key]: value || undefined }), 300);
+  }
+
+  protected clearFilter(key: 'itemCode' | 'description', input: HTMLInputElement): void {
+    clearTimeout(this.timer);
+    input.value = '';
+    this.store.patchFilters({ [key]: undefined });
   }
 
   protected openDetail(oid: number): void {

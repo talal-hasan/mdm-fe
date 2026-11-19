@@ -50,10 +50,20 @@ export class AuthService {
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly isAuthenticated = computed(() => !!this.accessToken());
+  /**
+   * Realm roles plus EVERY client's roles under resource_access — not just
+   * environment.keycloak.clientId (mdm-web). The CMS side of Keycloak
+   * issues its roles (CMS_ADMIN, CMS_VERIFIER, etc.) under a resource
+   * server client ("mdm-cms-service"), which is a different audience than
+   * the login client, so keying on one client id silently dropped them.
+   * Role *names* are unique enough across this realm's setup that merging
+   * every client's roles together is safe and avoids re-breaking this the
+   * next time a client/audience is added or renamed on the Keycloak side.
+   */
   readonly roles = computed<string[]>(() => {
     const t = this.tokenParsed();
     const realm = t?.realm_access?.roles ?? [];
-    const client = t?.resource_access?.[environment.keycloak.clientId]?.roles ?? [];
+    const client = Object.values(t?.resource_access ?? {}).flatMap((r) => r.roles ?? []);
     return [...new Set([...realm, ...client])];
   });
   readonly username = computed(() => this.tokenParsed()?.preferred_username ?? '');
@@ -74,7 +84,15 @@ export class AuthService {
       client_id: environment.keycloak.clientId,
       username,
       password,
-      scope: 'openid',
+      // Keycloak only puts realm_access/resource_access into the token if
+      // the "roles" client scope is either Default on this client, or
+      // explicitly requested here — 'openid' alone got tokens back with
+      // NEITHER claim present at all (confirmed: a plain Oracle test user's
+      // decoded token had no realm_access/resource_access keys whatsoever,
+      // not even null ones, and scope came back as "openid email profile").
+      // Requesting it explicitly works regardless of whether "roles" ends
+      // up Default or Optional on the Keycloak side.
+      scope: 'openid roles',
     });
 
     try {
