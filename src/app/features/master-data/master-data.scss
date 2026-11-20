@@ -1413,3 +1413,17 @@
   z-index: 60;
   margin: 0;
 }
+
+.md__hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.md__hint .btn--sm {
+  padding: 2px 10px;
+  font-size: 12px;
+}

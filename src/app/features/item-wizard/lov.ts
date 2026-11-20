@@ -211,6 +211,9 @@ export class Lov {
         // starting with COTTON, not every value that merely contains it
         // (the backend `search`/`like` filters match anywhere).
         if (!req.q) return opts;
+        // Count / Count Type are searched server-side (OID and name), so the
+        // result is already the match set -- a prefix filter would drop OID hits.
+        if (req.lovKey === 'count' || req.lovKey === 'countType') return opts;
         const q = req.q.trim().toLowerCase();
         return opts.filter((o) => o.label.toLowerCase().startsWith(q));
       },
@@ -330,9 +333,9 @@ export class Lov {
 
   // ── /oracle/yarn/counts and /oracle/yarn/count-types ────────────────────
   // Filtered server-side by formType + oidYarnGroup (mapped values only; the
-  // backend falls back to all active values when no mappings exist). Search
-  // is applied client-side by options() as a prefix filter, so it is not
-  // sent here.
+  // backend decides what an unmapped form/group returns). A typed search is
+  // sent as `search` (matches OID and name) and options() leaves the result
+  // unfiltered for these two keys.
   private async fetchYarnCounts(req: LovRequest): Promise<LovOption[]> {
     const path = req.lovKey === 'count' ? 'counts' : 'count-types';
     const items = await this.fetchAllPages<ApiLovItem>(async (pageNumber) => {
@@ -343,6 +346,7 @@ export class Lov {
       };
       if (req.params['groupCode']) params['oidYarnGroup'] = req.params['groupCode'];
       if (req.params['formType']) params['formType'] = req.params['formType'];
+      if (req.q.trim()) params['search'] = req.q.trim();
       const res = await firstValueFrom(
         this.http.post<ApiPagedResponse<ApiLovItem>>(
           `${environment.apiBaseUrl}/mdm/api/v1/core/oracle/yarn/${path}`,

@@ -451,6 +451,13 @@
         </div>
 
         <label class="md__label">{{ mp.kind() === 'count' ? 'Count' : 'Count type' }} <span class="md__req">•</span></label>
+        <p class="md__hint">
+          Just approved a new {{ mp.kind() === 'count' ? 'count' : 'count type' }} and don't see it?
+          <button type="button" class="btn btn--sm" [disabled]="mp.syncing()" (click)="mp.syncValues()">
+            {{ mp.syncing() ? 'Syncing…' : 'Sync from Oracle' }}
+          </button>
+          @if (mp.syncNote(); as n) { <span>{{ n }}</span> }
+        </p>
         <select class="md__input" (change)="mp.patchDraft({ valueOid: $any($event.target).value })">
           <option value="" disabled [selected]="!mp.draft().valueOid">Select {{ mp.kind() === 'count' ? 'count' : 'count type' }}…</option>
           @for (v of mp.valueOptions(); track v.code) {

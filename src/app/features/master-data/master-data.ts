@@ -332,6 +332,19 @@ export class MasterData {
     }
   }
 
+  /** Best-effort: a failed import leaves the approval standing and says so. */
+  private async importAfterApprove(entityKey: string, name: string): Promise<void> {
+    const path = IMPORT_PATHS[entityKey];
+    if (!path) return;
+    try {
+      await this.erp.importSegment(path);
+      await this.store.reloadEntity(entityKey);
+      this.showNotice(`"${name}" was approved and imported from Oracle.`);
+    } catch {
+      this.showNotice(`"${name}" was approved, but the Oracle import failed. Use Sync from Oracle to retry.`);
+    }
+  }
+
   protected showNotice(msg: string): void {
     clearTimeout(this.noticeTimer);
     this.notice.set(msg);
@@ -755,6 +768,12 @@ export class MasterData {
       this.showNotice(`"${target.row.name}" was ${verb}.`);
       setTimeout(() => this.flashOid.set(null), 1200);
       this.workflowTarget.set(null);
+      // An approved Count / Count Type only reaches the wizard dropdowns and
+      // the mapping picker once Oracle's copy is imported into MDM, which a
+      // scheduler otherwise does some time later. Import right away.
+      if (target.kind === 'approve' && (entity.key === 'count' || entity.key === 'countType') && !this.isDatatex()) {
+        await this.importAfterApprove(entity.key, target.row.name);
+      }
     } else {
       this.workflowError.set(res.error ?? 'Action failed. Please try again.');
     }

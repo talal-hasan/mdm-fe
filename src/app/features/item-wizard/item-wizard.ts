@@ -1812,7 +1812,8 @@ export class ItemWizard {
       // conversionRatio: no field currently captures this — omitted.
       yarnCount: num(eff['specYarnCount']),
       noOfPly: num(eff['numberOfPly']),
-      additionalDescriptionInfoOid: num(eff['additionalInfoCode']),
+      // Ring Spun Yarn only -- the field exists on no other form.
+      additionalDescriptionInfoOid: type === 'RSY' ? num(eff['additionalInfoCode']) : undefined,
       // The Datatex HS search returns each row's own oid, and the create
       // API prefers it: given hsCodeOid the service validates the row
       // against the selected item type and derives code, description and

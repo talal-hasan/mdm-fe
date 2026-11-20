@@ -45,10 +45,6 @@ const UOM_FIELDS_BAG: FieldDef[] = [
 // lookups/search endpoint. Plant defaults to K01 (the single plant in
 // practice) but, unlike a `derive` lock, stays a normal editable select.
 const ADDITIONAL_FIELDS: FieldDef[] = [
-  // Form-wise additional description (RAW WHITE / DYED / ...), from
-  // /item-types/additional-description-info. Sent as additionalDescriptionInfoOid.
-  // RSY starts on RAW WHITE (see RSY_CONFIG); the user can pick another.
-  { key: 'additionalInfo', label: 'Additional Description', control: 'select', step: 'additional', width: 'half', lov: { key: 'ADDINFO', strategy: 'static' } },
   { key: 'yarnSystem', label: 'Yarn System', control: 'select', step: 'additional', width: 'half', lov: { key: 'YARNSYS', strategy: 'searchable' } },
   { key: 'specYarnCount', label: 'Yarn Count', control: 'text', step: 'additional', width: 'half' },
   { key: 'numberOfPly', label: 'Number of Ply', control: 'text', step: 'additional', width: 'half' },
@@ -64,6 +60,15 @@ const ADDITIONAL_FIELDS: FieldDef[] = [
   // catalog has nothing that fits -- see HsCodeField.
   { key: 'hsCode', label: 'HS Code', control: 'hscode', step: 'additional', browseOnly: true },
 ];
+
+// Additional Description (RAW WHITE / ...), from
+// /item-types/additional-description-info; sent as additionalDescriptionInfoOid.
+// Ring Spun Yarn only (added in RSY_CONFIG, above Yarn System). Starts on
+// RAW WHITE; the user can pick another value.
+const ADDITIONAL_DESCRIPTION_FIELD: FieldDef = {
+  key: 'additionalInfo', label: 'Additional Description', control: 'select', step: 'additional', width: 'half',
+  lov: { key: 'ADDINFO', strategy: 'static' }, defaultValue: 'RAW WHITE',
+};
 
 // DSY is dyed from an existing RSY or FIL yarn, and carries that yarn's HS
 // code: copied in when the source yarn is picked, read-only afterward (or
@@ -242,7 +247,8 @@ const RSY_CONFIG: YarnTypeConfig = {
     { key: 'yarnSource', label: 'Yarn Source', control: 'select', step: 'attributes', width: 'half', required: true, lov: { key: 'YRC', strategy: 'static' } },
     { key: 'specialtyTypeSpun', label: 'Speciality Type Spun', control: 'select', step: 'attributes', width: 'half', required: true, lov: { key: 'SPS', strategy: 'static' } },
     ...UOM_FIELDS_BAG,
-    ...ADDITIONAL_FIELDS.map((f) => (f.key === 'additionalInfo' ? { ...f, defaultValue: 'RAW WHITE' } : f)),
+    ADDITIONAL_DESCRIPTION_FIELD,
+    ...ADDITIONAL_FIELDS,
     SOURCE_YARN_FIELD,
     CONTENT_BREAKDOWN_FIELD,
     CONTENT_FIELD,

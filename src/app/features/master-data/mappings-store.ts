@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { ErpSync } from '../system/erp-sync';
 import {
   YarnCountMapping,
   YarnMapping,
@@ -24,6 +25,7 @@ const PAGE_SIZE = 50;
 @Injectable({ providedIn: 'root' })
 export class MappingsStore {
   private readonly api = inject(YarnCountMapping);
+  private readonly erp = inject(ErpSync);
 
   readonly kind = signal<YarnMappingKind>('count');
 
@@ -136,8 +138,29 @@ export class MappingsStore {
     }
   }
 
-  private async loadValues(kind: YarnMappingKind): Promise<void> {
-    if (this.values()[kind].length) return;
+  /** Imports the latest Counts / Count Types from Oracle, then reloads the
+   *  picker -- a value approved moments ago is not in MDM until imported. */
+  readonly syncing = signal(false);
+  readonly syncNote = signal<string | null>(null);
+
+  async syncValues(): Promise<void> {
+    if (this.syncing()) return;
+    const kind = this.kind();
+    this.syncing.set(true);
+    this.syncNote.set(null);
+    try {
+      await this.erp.importSegment(kind === 'count' ? 'count' : 'count-type');
+      await this.loadValues(kind, true);
+      this.syncNote.set('Synced from Oracle.');
+    } catch (err) {
+      this.syncNote.set(err instanceof Error ? err.message : 'Could not reach Oracle.');
+    } finally {
+      this.syncing.set(false);
+    }
+  }
+
+  private async loadValues(kind: YarnMappingKind, force = false): Promise<void> {
+    if (!force && this.values()[kind].length) return;
     try {
       const list = await this.api.listValues(kind);
       this.values.update((v) => ({ ...v, [kind]: list }));
