@@ -46,7 +46,8 @@ case "$APP_ENV" in
 esac
 : "${API_BASE_URL:=$ENV_API_BASE_URL}"
 : "${KEYCLOAK_URL:=$ENV_KEYCLOAK_URL}"
-export KEYCLOAK_URL
+: "${SIMILARITY_API_BASE_URL:=http://10.111.0.108:26301}"
+export KEYCLOAK_URL SIMILARITY_API_BASE_URL
 echo "APP_ENV=$APP_ENV  API_BASE_URL=$API_BASE_URL  KEYCLOAK_URL=$KEYCLOAK_URL"
 
 ENV_FILE=/usr/share/nginx/html/assets/env.js
@@ -58,7 +59,7 @@ window.__env = {
   keycloakRealm: '${KEYCLOAK_REALM:-mdm}',
   keycloakClientId: '${KEYCLOAK_CLIENT_ID:-mdm-web}',
   authEnabled: '${AUTH_ENABLED:-true}',
-  similarityApiBaseUrl: '${SIMILARITY_API_BASE_URL:-http://10.111.0.108:26301}',
+  similarityApiBaseUrl: '/sim',
   cmsApiBaseUrl: '${CMS_API_BASE_URL:-${API_BASE_URL:-https://mdm.interloop.com.pk}}',
 };
 EOF2
@@ -69,8 +70,8 @@ cat "$ENV_FILE"
 # ── Render nginx config from template — fills in KEYCLOAK_URL as the
 # /kc/ proxy_pass upstream target (see nginx.conf.template for the full
 # explanation of why this proxy exists).
-envsubst '${KEYCLOAK_URL}' < /etc/nginx/nginx.conf.template > /etc/nginx/conf.d/default.conf
-echo "Rendered nginx config with KEYCLOAK_URL=$KEYCLOAK_URL"
+envsubst '${KEYCLOAK_URL} ${SIMILARITY_API_BASE_URL}' < /etc/nginx/nginx.conf.template > /etc/nginx/conf.d/default.conf
+echo "Rendered nginx config with KEYCLOAK_URL=$KEYCLOAK_URL SIMILARITY_API_BASE_URL=$SIMILARITY_API_BASE_URL"
 
 # ── Self-signed TLS (stopgap only) ──────────────────────────────────────
 # PKCE (used for Keycloak login) requires a secure context — browsers only

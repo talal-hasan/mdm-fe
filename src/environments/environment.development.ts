@@ -23,7 +23,8 @@ export const environment = {
   get apiBaseUrl(): string {
     return CMS_UAT_MODE ? CMS_UAT_API_BASE_URL : 'http://10.111.0.100:27598';
   },
-  similarityApiBaseUrl: 'http://10.111.0.108:26301',
+  // Same-origin via the dev proxy (/sim in proxy.conf*.json) — the service sends no CORS headers.
+  similarityApiBaseUrl: '/sim',
   // Same host as apiBaseUrl — the CMS service is no longer separate.
   get cmsApiBaseUrl(): string {
     return CMS_UAT_MODE ? CMS_UAT_API_BASE_URL : 'https://mdm.interloop.com.pk';

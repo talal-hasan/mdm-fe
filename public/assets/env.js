@@ -7,7 +7,7 @@ window.__env = {
   keycloakRealm: 'mdm',
   keycloakClientId: 'mdm-web',
   authEnabled: 'true',
-  similarityApiBaseUrl: 'http://10.111.0.108:26301',
+  similarityApiBaseUrl: '/sim',
   cmsApiBaseUrl: 'https://mdm.interloop.com.pk',
 };
 // apiBaseUrl: 'http://10.111.0.100:27598',

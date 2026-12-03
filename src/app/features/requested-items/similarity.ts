@@ -5,9 +5,8 @@ import { environment } from '../../../environments/environment';
 import { ItemDetail } from '../inventory/inventory.types';
 import { mapDatatexDetail } from '../inventory/inventory';
 import { SourceContext } from '../../core/auth/source-context';
-import { AuthService } from '../../core/auth/auth';
 
-// ── Similarity check — separate AI service, its own host/port ────────────
+// ── Similarity check — separate AI service, reached same-origin at /sim ──
 export interface SimilarityMatch {
   item_code: string;
   description: string;
@@ -32,6 +31,7 @@ export interface SimilarityRequestBody {
     group?: string;
     process?: string;
     countType?: string;
+    shadeTag?: string;
   };
 }
 
@@ -47,105 +47,20 @@ export interface SimilarityResult {
 // this is the one constant to change.
 export const SIMILARITY_AUTO_APPROVE_THRESHOLD = 85;
 
-// TEMP: real sample response, used by check() until the live service is
-// reachable — see the note on Similarity.check() below.
-const HARDCODED_SIMILARITY_RESULT: SimilarityResult = {
-  success: true,
-  total_db_records: 513,
-  ai_top_similarity_matches: [
-    {
-      item_code: 'YH.130-12-12-13-102.LC',
-      description: '30/1 NE CMB RAW WHITE COTTON 100%',
-      shade: 'RAW WHITE',
-      count: '30/1',
-      content: 'COTTON',
-      ratio: '100%',
-      similarity_score_percent: 82,
-      reasoning: "Matches the requested 30/1 count (35% weight) and 100% Cotton content and ratio (45% weight) exactly. The only difference is the shade (Raw White vs. Royal Blue) and the slub profile.",
-    },
-    {
-      item_code: 'YH.130-12-12-13-0102.TP',
-      description: '30/1 NE CMB RAW WHITE COTTON 100%',
-      shade: 'RAW WHITE',
-      count: '30/1',
-      content: 'COTTON',
-      ratio: '100%',
-      similarity_score_percent: 82,
-      reasoning: "Matches the requested 30/1 count (35% weight) and 100% Cotton content and ratio (45% weight) exactly. The only difference is the shade (Raw White vs. Royal Blue) and the slub profile.",
-    },
-    {
-      item_code: 'YH.130-12-12-13-0117.LC',
-      description: '30/1 NE CMB RAW WHITE CONTAMINATION FREE COTTON 100%',
-      shade: 'RAW WHITE',
-      count: '30/1',
-      content: 'CONTAMINATION FREE COTTON',
-      ratio: '100%',
-      similarity_score_percent: 80,
-      reasoning: "Matches the requested 30/1 count and 100% Cotton ratio. Content is highly compatible as 'Contamination Free Cotton' is a premium variant of 100% Cotton.",
-    },
-    {
-      item_code: 'YH.130-12-12-13-0135.LC',
-      description: '30/1 NE CMB RAW WHITE USA CONTAMINATION FREE COTTON 100%',
-      shade: 'RAW WHITE',
-      count: '30/1',
-      content: 'USA CONTAMINATION FREE COTTON',
-      ratio: '100%',
-      similarity_score_percent: 79,
-      reasoning: "Matches the requested 30/1 count and 100% Cotton ratio. Content is highly compatible as 'USA Contamination Free Cotton' is a premium variant of 100% Cotton.",
-    },
-    {
-      item_code: 'YH.130-12-12-13-0136.LC',
-      description: '30/1 NE CMB RAW WHITE COTTON ORGANIC OCS 100%',
-      shade: 'RAW WHITE',
-      count: '30/1',
-      content: 'COTTON ORGANIC OCS',
-      ratio: '100%',
-      similarity_score_percent: 78,
-      reasoning: "Matches the requested 30/1 count and 100% Cotton ratio. Content is highly compatible as 'Cotton Organic OCS' is an organic variant of 100% Cotton.",
-    },
-  ],
-};
-
 @Injectable({ providedIn: 'root' })
 export class Similarity {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
 
   /**
-   * PRODUCTION NOTE: this service returns a plain {success, ...} body, not
-   * the {status, code, data, error} envelope the rest of the mdm API uses —
-   * it's a separate AI microservice, not proxied through the same gateway.
+   * Calls the AI similarity service (POST {similarityApiBaseUrl}/similarity,
+   * same-origin at /sim — see proxy.conf.json / nginx.conf.template).
+   *
+   * It returns a plain {success, ...} body, not the {status, code, data,
+   * error} envelope the rest of the mdm API uses, takes no token, and can
+   * take over a minute because it asks an LLM to rank the candidates.
    */
-  // TEMP: the live similarity service isn't reachable yet (see checkLive()
-  // below, kept intact for when it's fixed). Hardcoded to the last known-
-  // good sample response so the UI/workflow can be tested end-to-end.
-  // Swap the body of this method back to `return this.checkLive(body);`
-  // once the service is confirmed working.
   async check(body: SimilarityRequestBody): Promise<SimilarityResult> {
-    this.logRequestForPostman(body);
-    await new Promise((r) => setTimeout(r, 400)); // mimic network latency
-    return HARDCODED_SIMILARITY_RESULT;
-  }
-
-  /**
-   * TEMP DEBUG: prints exactly what checkLive() would send, so the request
-   * can be replayed in Postman before the live service is wired back in.
-   * Remove once check() is swapped back to calling checkLive() directly.
-   */
-  private logRequestForPostman(body: SimilarityRequestBody): void {
-    const url = `${environment.similarityApiBaseUrl}/similarity`;
-    const token = this.auth.getToken();
-
-    console.groupCollapsed('%c[Similarity] request payload (dummy response returned)', 'color:#0af;font-weight:bold');
-    console.log('Method:', 'POST');
-    console.log('URL:', url);
-    console.log('Headers:', {
-      'Content-Type': 'application/json',
-      Authorization: token ? `Bearer ${token}` : '(no token)',
-    });
-    console.log('Body (object):', body);
-    console.log('Body (JSON):', JSON.stringify(body, null, 2));
-    console.groupEnd();
+    return this.checkLive(body);
   }
 
   private async checkLive(body: SimilarityRequestBody): Promise<SimilarityResult> {
@@ -157,21 +72,18 @@ export class Similarity {
       return res;
     } catch (err) {
       if (err instanceof HttpErrorResponse) {
-        // status 0 with no server-provided message means the browser never
-        // got a real response — almost always a CORS rejection or the
-        // service being unreachable, not an application-level error. A real
-        // HTTP error (4xx/5xx) means the request *did* reach the server.
+        // status 0 means the browser never got a response: the service (or
+        // this app's /sim proxy to it) is unreachable or timed out.
         if (err.status === 0) {
           throw new Error(
-            `Could not reach the similarity service at ${environment.similarityApiBaseUrl}. ` +
-            `This is most likely a CORS issue — the service needs to allow requests from this app's origin — ` +
-            `or the service is unreachable from this network.`,
+            'Could not reach the similarity service. Check that it is running and reachable from this app, then try again.',
           );
         }
-        const serverMessage = (err.error && typeof err.error === 'object' && 'message' in err.error)
-          ? String((err.error as { message: unknown }).message)
-          : err.message;
-        throw new Error(`Similarity service error (${err.status}): ${serverMessage}`);
+        // FastAPI reports errors as {"detail": "..."}; other services use {message}.
+        const body = err.error && typeof err.error === 'object' ? (err.error as Record<string, unknown>) : null;
+        const serverMessage = body?.['detail'] ?? body?.['message'];
+        const text = serverMessage != null ? String(serverMessage) : err.message;
+        throw new Error(`Similarity service error (${err.status}): ${text}`);
       }
       throw err;
     }
@@ -195,6 +107,7 @@ export class Similarity {
         group: str(m['group']) || undefined,
         process: str(m['process']) || undefined,
         countType: str(m['countType']) || undefined,
+        shadeTag: str(m['shadeTag']) || undefined,
       },
     };
   }

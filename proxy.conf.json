@@ -5,5 +5,14 @@
     "changeOrigin": true,
     "secure": false,
     "logLevel": "debug"
+  },
+  "/sim": {
+    "target": "http://10.111.0.108:26301",
+    "pathRewrite": { "^/sim": "" },
+    "changeOrigin": true,
+    "secure": false,
+    "timeout": 300000,
+    "proxyTimeout": 300000,
+    "logLevel": "debug"
   }
 }

@@ -14,7 +14,7 @@ export const environment = {
     clientId: 'mdm-web',
   },
   apiBaseUrl: PROD_API,
-  similarityApiBaseUrl: 'http://10.111.0.108:26301',
+  similarityApiBaseUrl: '/sim',
   // CMS sits behind the same gateway as everything else in prod.
   cmsApiBaseUrl: PROD_API,
 };

@@ -5,8 +5,8 @@ import { environment } from '../../../environments/environment';
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Matches our own API hosts — main gateway and CMS's separate backend.
-// Similarity is deliberately left out: it's still a mocked/dummy endpoint
-// (see similarity.ts), not a real outbound call yet.
+// Similarity is deliberately left out: it's a separate service that takes
+// no token, reached same-origin at /sim (see similarity.ts).
 const OWN_API_BASE_URLS = [environment.apiBaseUrl, environment.cmsApiBaseUrl];
 const API_PATTERN = new RegExp(`^(${OWN_API_BASE_URLS.map(escape).join('|')})(/.*)?$`, 'i');
 

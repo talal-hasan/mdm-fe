@@ -41,7 +41,7 @@ export const environment = {
   // Separate AI similarity-check service — different host/port from the
   // main API, not yet confirmed to be behind the same gateway. Adjust here
   // once that's settled; nothing else in the app needs to change.
-  similarityApiBaseUrl: w.similarityApiBaseUrl || 'http://10.111.0.108:26301',
+  similarityApiBaseUrl: w.similarityApiBaseUrl || '/sim',
   // CMS (Dyes & Chemicals) — the CMS service moved behind the SAME host as
   // the core API, so this now defaults to apiBaseUrl rather than a service
   // of its own. It stays a separate key purely so a deployment can still
