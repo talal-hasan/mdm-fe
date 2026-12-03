@@ -1,9 +1,19 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../auth/auth';
-import { Permission } from '../auth/permission';
-import { SourceContext, SOURCES } from '../auth/source-context';
+import { Permission, YARN_ROLES } from '../auth/permission';
+import { SourceContext } from '../auth/source-context';
 import { SECTION_ORDER, homeSection } from '../auth/sections';
+
+const YARN_ROLE_TITLES: Record<string, string> = {
+  [YARN_ROLES.admin]: 'Yarn Admin',
+  [YARN_ROLES.oracleRequestor]: 'Oracle Requestor',
+  [YARN_ROLES.oracleApprover]: 'Oracle Approver',
+  [YARN_ROLES.datatexRequestor]: 'Datatex Requestor',
+  [YARN_ROLES.datatexApprover]: 'Datatex Approver',
+  [YARN_ROLES.sustainability]: 'Sustainability',
+};
+const YARN_ROLE_ORDER = Object.keys(YARN_ROLE_TITLES);
 
 interface NavItem {
   label: string;
@@ -22,7 +32,9 @@ export class Shell {
   protected sourceCtx = inject(SourceContext);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  protected readonly sources = SOURCES;
+  // Only the systems this user's roles open (one locks them, several let
+  // them switch between just those).
+  protected readonly sources = this.sourceCtx.options;
 
   /** Confirmation state for the sign-out control — one click arms it, the
    *  second signs out. Cheaper than a dialog for a single destructive
@@ -74,7 +86,17 @@ export class Shell {
   protected canPrev = computed(() => this.safePage() > 0);
   protected canNext = computed(() => this.safePage() < this.pageCount() - 1);
 
-  protected role = computed(() => this.perms.roles()[0] ?? 'user');
+  // The badge under the user's name. A Yarn role reads as a title ("Oracle
+  // Requestor"); anything else falls back to the first role as before --
+  // which for a Yarn user would otherwise be Keycloak's own
+  // "default-roles-mdm" or "offline_access".
+  protected role = computed(() => {
+    const roles = this.perms.roles();
+    const yarn = YARN_ROLE_ORDER.filter((r) => roles.includes(r));
+    if (!yarn.length) return roles[0] ?? 'user';
+    const first = YARN_ROLE_TITLES[yarn[0]];
+    return yarn.length > 1 ? `${first} +${yarn.length - 1}` : first;
+  });
   protected initials = computed(() => (this.perms.username() || 'dev').slice(0, 2).toUpperCase());
 
   // constructor() {

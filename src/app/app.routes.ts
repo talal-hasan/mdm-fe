@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth-guard';
-import { CMS_ROLES } from './core/auth/permission';
+import { CMS_ROLES, YARN_ROLES } from './core/auth/permission';
 import { SECTIONS, homeRedirect } from './core/auth/sections';
 
 export const routes: Routes = [
@@ -34,6 +34,9 @@ export const routes: Routes = [
             'item.create.DYED',
             'item.create.TWISTING',
             'item.create.COVERING',
+            // Requestors (and admin) only: an approver has nothing to do
+            // in the wizard. Which system's forms they get is decided there.
+            ...YARN_ROLES.requestors,
             ...CMS_ROLES.create,
           ],
         },

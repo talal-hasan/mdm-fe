@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth';
-import { CMS_ROLES, Permission } from './permission';
+import { CMS_ROLES, Permission, YARN_ROLES } from './permission';
 
 export interface AppSection {
   label: string;
@@ -17,17 +17,24 @@ export interface AppSection {
  * user lands on the first section they can open.
  */
 export const SECTIONS = {
-  inventory: { label: 'Inventory', link: '/inventory', roles: ['item.view', ...CMS_ROLES.items] },
+  // The YARN_* roles sit beside the older item.* / request.* / masterdata.*
+  // ones rather than replacing them, so users still on those keep their
+  // screens while accounts move across.
+  inventory: { label: 'Inventory', link: '/inventory', roles: ['item.view', ...YARN_ROLES.items, ...CMS_ROLES.items] },
   requested: {
     label: 'Requested items',
     link: '/requested',
-    roles: ['request.view.own', 'request.view.all', ...CMS_ROLES.items],
+    roles: ['request.view.own', 'request.view.all', ...YARN_ROLES.items, ...CMS_ROLES.items],
   },
-  masterData: { label: 'Master data', link: '/master-data', roles: ['masterdata.manage', ...CMS_ROLES.any] },
+  masterData: {
+    label: 'Master data',
+    link: '/master-data',
+    roles: ['masterdata.manage', ...YARN_ROLES.any, ...CMS_ROLES.any],
+  },
   approvals: {
     label: 'Approvals',
     link: '/approvals',
-    roles: ['item.approve.L1', 'item.approve.L2', 'item.approve.steward', ...CMS_ROLES.items],
+    roles: ['item.approve.L1', 'item.approve.L2', 'item.approve.steward', ...YARN_ROLES.approvers, ...CMS_ROLES.items],
   },
 } satisfies Record<string, AppSection>;
 

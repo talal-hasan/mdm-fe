@@ -25,7 +25,7 @@
     </select>
 
     <div class="inv__actions">
-      @if (perms.canAny(createPerms)) {
+      @if (access.canCreateItem()) {
         <button class="btn btn--primary" type="button" (click)="newItem()">+ New item</button>
       }
       @if (perms.can('item.import')) { <button class="btn" type="button">Import</button> }

@@ -3,6 +3,7 @@ import { Component, computed, effect, inject, resource, signal } from '@angular/
 import { FormTypes, FormTypeOption } from '../item-wizard/form-types';
 import { MappingsStore } from './mappings-store';
 import { Permission } from '../../core/auth/permission';
+import { Access } from '../../core/auth/access';
 import { SourceContext } from '../../core/auth/source-context';
 import { MasterDataStore } from './master-data-store';
 import { ErpSync, IMPORT_PATHS } from '../system/erp-sync';
@@ -32,6 +33,7 @@ export class MasterData {
   private erp = inject(ErpSync);
   private stagingApi = inject(StagingLov);
   protected perms = inject(Permission);
+  private access = inject(Access);
   protected sourceCtx = inject(SourceContext);
   private hsApi = inject(HsCode);
   private formTypesApi = inject(FormTypes);
@@ -351,9 +353,15 @@ export class MasterData {
     this.noticeTimer = setTimeout(() => this.notice.set(null), 3000);
   }
 
-  protected canCreate = computed(() => this.perms.canAny(['masterdata.manage', 'masterdata.create']));
-  protected canSubmit = computed(() => this.perms.canAny(['masterdata.manage', 'masterdata.submit']));
-  protected canReview = computed(() => this.perms.canAny(['masterdata.manage', 'masterdata.approve']));
+  // Per system and per entity (core/auth/access.ts): a system's requestors
+  // create/submit its LOVs and its approvers review them; fibers, brands and
+  // certificates (Oracle only -- Datatex entities are UGG codes) answer to
+  // the sustainability role instead. Without a Yarn role the older
+  // masterdata.* roles decide, as before.
+  private accessKey = computed(() => (this.isDatatex() ? undefined : this.active().key));
+  protected canCreate = computed(() => this.access.canCreateLovFor(this.sourceCtx.active(), this.accessKey()));
+  protected canSubmit = computed(() => this.access.canSubmitLovFor(this.sourceCtx.active(), this.accessKey()));
+  protected canReview = computed(() => this.access.canReviewLovFor(this.sourceCtx.active(), this.accessKey()));
 
   protected approvedRowsAll = computed(() => {
     const q = this.filter().trim().toLowerCase();

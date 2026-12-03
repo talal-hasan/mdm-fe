@@ -2,6 +2,7 @@ import { Component, computed, ElementRef, inject, signal, viewChild } from '@ang
 import { DecimalPipe } from '@angular/common';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { Permission } from '../../core/auth/permission';
+import { Access } from '../../core/auth/access';
 import { SourceContext } from '../../core/auth/source-context';
 import { InventoryListStore } from './inventory-list.store';
 import { ItemDetailPanel } from '../item-detail-panel/item-detail-panel';
@@ -19,16 +20,13 @@ import { Router } from '@angular/router';
 export class InventoryList {
   protected store = inject(InventoryListStore);
   protected perms = inject(Permission);
+  // "+ New item" is offered per system: what the user may create in the
+  // list they are looking at (see core/auth/access.ts).
+  protected access = inject(Access);
   protected sourceCtx = inject(SourceContext);
   // Datatex lists carry an Item type column (itemTypeCode).
   protected isDatatex = computed(() => this.sourceCtx.active() === 'datatex-apparel');
   private router = inject(Router);
-  protected readonly createPerms = [
-    'item.create.ECRU',
-    'item.create.DYED',
-    'item.create.TWISTING',
-    'item.create.COVERING',
-  ];
   protected readonly optionalColumns = [
     { key: 'uom', label: 'UOM' },
     { key: 'modified', label: 'Modified' },

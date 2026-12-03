@@ -21,7 +21,33 @@ set -e
 #     browser->Keycloak cross-origin call, which Keycloak's /token endpoint
 #     does not reliably support with CORS headers for the ROPC login flow.
 
-: "${KEYCLOAK_URL:=http://10.111.0.100:9090}"
+# ── Environment selector ─────────────────────────────────────────────────
+# APP_ENV chooses the Keycloak + API pair for this deployment. Each API
+# validates tokens from ITS Keycloak only, so they must move together:
+#   prod -> Keycloak :9091 + gateway :27599 (serves core, oracle, datatex, cms)
+#   uat  -> Keycloak :9090 + API     :27598
+# API_BASE_URL / KEYCLOAK_URL, when set explicitly, still win over these
+# defaults. Unset APP_ENV means uat, i.e. exactly what this image did before.
+APP_ENV="${APP_ENV:-uat}"
+case "$APP_ENV" in
+  prod|production)
+    APP_ENV=prod
+    ENV_API_BASE_URL=http://10.111.0.100:27599
+    ENV_KEYCLOAK_URL=http://10.111.0.100:9091
+    ;;
+  uat)
+    ENV_API_BASE_URL=http://10.111.0.100:27598
+    ENV_KEYCLOAK_URL=http://10.111.0.100:9090
+    ;;
+  *)
+    echo "Unknown APP_ENV='$APP_ENV' (expected 'prod' or 'uat')" >&2
+    exit 1
+    ;;
+esac
+: "${API_BASE_URL:=$ENV_API_BASE_URL}"
+: "${KEYCLOAK_URL:=$ENV_KEYCLOAK_URL}"
+export KEYCLOAK_URL
+echo "APP_ENV=$APP_ENV  API_BASE_URL=$API_BASE_URL  KEYCLOAK_URL=$KEYCLOAK_URL"
 
 ENV_FILE=/usr/share/nginx/html/assets/env.js
 

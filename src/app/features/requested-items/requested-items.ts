@@ -4,6 +4,7 @@ import { RequestedItemsStore } from './requested-items.store';
 import { ItemDetailPanel } from '../item-detail-panel/item-detail-panel';
 import { Inventory } from '../inventory/inventory';
 import { Permission } from '../../core/auth/permission';
+import { Access } from '../../core/auth/access';
 import { SourceContext } from '../../core/auth/source-context';
 import { Similarity, SimilarityResult, SIMILARITY_AUTO_APPROVE_THRESHOLD } from './similarity';
 import { Item } from '../inventory/inventory.types';
@@ -22,6 +23,7 @@ type WorkflowKind = 'submit' | 'approve' | 'reject';
 export class RequestedItems {
   protected store = inject(RequestedItemsStore);
   protected perms = inject(Permission);
+  private access = inject(Access);
   protected sourceCtx = inject(SourceContext);
   private inventory = inject(Inventory);
   private similarityApi = inject(Similarity);
@@ -80,8 +82,10 @@ export class RequestedItems {
 
   protected readonly threshold = SIMILARITY_AUTO_APPROVE_THRESHOLD;
   protected selectedOid = signal<number | null>(null);
-  protected canReview = () => this.perms.canAny(['item.approve.L1', 'item.approve.manage']);
-  protected canSubmit = () => this.perms.canAny(['item.approve.L1', 'item.approve.manage', 'item.submit']);
+  // Per system: a requestor submits, an approver approves/rejects, and
+  // neither right carries over to the other system (core/auth/access.ts).
+  protected canReview = () => this.access.canReviewItem();
+  protected canSubmit = () => this.access.canSubmitItem();
 
   // itemStage naming isn't fully confirmed across every possible value, so
   // this checks loosely rather than against one exact string per stage.

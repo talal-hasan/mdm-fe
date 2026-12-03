@@ -1,0 +1,9 @@
+{
+  "/kc": {
+    "target": "http://10.111.0.100:9091",
+    "pathRewrite": { "^/kc": "" },
+    "changeOrigin": true,
+    "secure": false,
+    "logLevel": "debug"
+  }
+}

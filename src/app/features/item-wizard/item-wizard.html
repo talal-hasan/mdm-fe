@@ -40,9 +40,13 @@
             @case ('segment') {
               <h2 class="wz__h">Choose business segment</h2>
               <p class="wz__sub">Available organizations depend on your choice.</p>
-              <p class="wz__keyhint">Press <kbd>1</kbd>–<kbd>{{ segments.length }}</kbd> to choose, or use the arrow keys and <kbd>Enter</kbd>.</p>
+              @if (!segments().length) {
+                <div class="wz__orgEmpty">Your account isn't set up to create items in any system. Ask an administrator for a requestor role.</div>
+              } @else {
+                <p class="wz__keyhint">Press <kbd>1</kbd>–<kbd>{{ segments().length }}</kbd> to choose, or use the arrow keys and <kbd>Enter</kbd>.</p>
+              }
               <div class="wz__cards">
-                @for (seg of segments; track seg.id; let i = $index) {
+                @for (seg of segments(); track seg.id; let i = $index) {
                   <button type="button" class="wz__card" [class.is-on]="segment()?.id === seg.id" [attr.aria-keyshortcuts]="i < 9 ? (i + 1) + '' : null" (click)="chooseSegment(seg)">
                     @if (i < 9) { <span class="wz__cardkey" aria-hidden="true">{{ i + 1 }}</span> }
                     <span class="wz__cardname">{{ seg.label }}</span>

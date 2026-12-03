@@ -30,8 +30,8 @@ export const TWISTING_CONFIG: YarnTypeConfig = {
     { key: 'uom', label: 'UOM', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'uom', strategy: 'static' } },
 
     { key: 'buyer', label: 'Buyer', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'buyer', strategy: 'static' } },
-    { key: 'nature', label: 'Nature', control: 'select', step: 'details', width: 'half', lov: { key: 'nature', strategy: 'static' } },
-    { key: 'shadeTag', label: 'Shade tag', control: 'select', step: 'details', width: 'half', lov: { key: 'shadeTag', strategy: 'static' } },
+    { key: 'nature', label: 'Nature', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'nature', strategy: 'static' } },
+    { key: 'shadeTag', label: 'Shade tag', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'shadeTag', strategy: 'static' } },
     { key: 'specialTreatment', label: 'Special treatment', control: 'select', step: 'details', width: 'half', lov: { key: 'specialTreatment', strategy: 'static' } },
     { key: 'strength', label: 'Strength', control: 'select', step: 'details', width: 'half', lov: { key: 'strength', strategy: 'static' } },
     { key: 'claim', label: 'Claim', control: 'select', step: 'details', width: 'half', lov: { key: 'claim', strategy: 'static' } },

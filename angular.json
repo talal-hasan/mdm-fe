@@ -59,6 +59,17 @@
                   "with": "src/environments/environment.development.ts"
                 }
               ]
+            },
+            "localprod": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.localprod.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -74,6 +85,10 @@
             },
             "development": {
               "buildTarget": "mdm-fe:build:development"
+            },
+            "localprod": {
+              "buildTarget": "mdm-fe:build:localprod",
+              "proxyConfig": "proxy.conf.prod.json"
             }
           },
           "defaultConfiguration": "development"

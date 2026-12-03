@@ -138,12 +138,31 @@ export class AuthService {
     clearTimeout(this.refreshTimer);
     // Refresh 30s before actual expiry, but never schedule something negative/instant.
     const delay = Math.max((expiresInSeconds - 30) * 1000, 5000);
-    this.refreshTimer = setTimeout(() => void this.refresh(), delay);
+    this.refreshTimer = setTimeout(() => void this.refreshNow(), delay);
   }
 
-  private async refresh(): Promise<void> {
+  private inflightRefresh: Promise<boolean> | null = null;
+
+  /**
+   * Gets a fresh access token right now -- the scheduled refresh uses it
+   * too, and so does the HTTP layer when the API answers 401 (a token that
+   * expired while the tab slept, or whose roles changed). Callers that ask
+   * at the same moment share one request, so a burst of failing calls does
+   * not fire a burst of refreshes. Resolves false, after signing out, when
+   * the session can't be renewed.
+   */
+  refreshNow(): Promise<boolean> {
+    if (!this.inflightRefresh) {
+      this.inflightRefresh = this.refresh().finally(() => {
+        this.inflightRefresh = null;
+      });
+    }
+    return this.inflightRefresh;
+  }
+
+  private async refresh(): Promise<boolean> {
     const rt = this.refreshToken();
-    if (!rt) return;
+    if (!rt) return false;
 
     const body = new URLSearchParams({
       grant_type: 'refresh_token',
@@ -160,9 +179,11 @@ export class AuthService {
         ),
       );
       this.applyTokens(res);
+      return true;
     } catch {
       // Refresh token expired/invalid — force a fresh login.
       this.logout();
+      return false;
     }
   }
 

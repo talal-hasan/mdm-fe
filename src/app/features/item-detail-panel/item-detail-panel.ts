@@ -10,6 +10,7 @@ import { ApparelItems } from '../item-wizard/apparel-items';
 import { Lov } from '../item-wizard/lov';
 import { LovOption } from '../item-wizard/wizard.types';
 import { Permission } from '../../core/auth/permission';
+import { Access } from '../../core/auth/access';
 import { SourceContext } from '../../core/auth/source-context';
 import { Organizations, Organization } from '../item-wizard/organizations';
 
@@ -178,7 +179,7 @@ const WIDE_VALUE_CHARS = 34;
 
                 <div class="clr__bar">
                   <span class="clr__barCount">{{ d.assignedOrganizations.length }} assigned</span>
-                  @if (!orgPicking()) {
+                  @if (!orgPicking() && canModify()) {
                     <button type="button" class="clr__btn clr__btn--primary" (click)="openOrgPicker()">+ Add organization</button>
                   }
                 </div>
@@ -238,6 +239,7 @@ const WIDE_VALUE_CHARS = 34;
                   <p class="dp__empty">No organizations assigned.</p>
                 }
 
+                @if (canModify()) {
                 <section class="dp__group dp__sourceSection">
                   <h3 class="dp__groupTitle">Add source</h3>
                   <p class="dp__sub">
@@ -272,6 +274,7 @@ const WIDE_VALUE_CHARS = 34;
                     {{ addingSource() ? 'Submitting…' : 'Add source(s)' }}
                   </button>
                 </section>
+                }
               }
               @case ('colors') {
                 @if (colorNotice(); as n) {
@@ -283,7 +286,7 @@ const WIDE_VALUE_CHARS = 34;
 
                 <div class="clr__bar">
                   <span class="clr__barCount">{{ linkedColors().length }} linked</span>
-                  @if (!picking()) {
+                  @if (!picking() && canModify()) {
                     <button type="button" class="clr__btn clr__btn--primary" (click)="openColorPicker()">+ Add colors</button>
                   }
                 </div>
@@ -357,7 +360,7 @@ const WIDE_VALUE_CHARS = 34;
 
                 <div class="clr__bar">
                   <span class="clr__barCount">{{ d.subAssemblies.length }} linked</span>
-                  @if (!saEditing()) {
+                  @if (!saEditing() && canModify()) {
                     <button type="button" class="clr__btn clr__btn--primary" (click)="startSaEdit()">
                       {{ d.subAssemblies.length ? 'Edit sub-assemblies' : '+ Add sub-assembly' }}
                     </button>
@@ -599,7 +602,11 @@ export class ItemDetailPanel {
   private apparelItemsApi = inject(ApparelItems);
   private lov = inject(Lov);
   private perms = inject(Permission);
+  private access = inject(Access);
   private sourceCtx = inject(SourceContext);
+  /** Whether the controls that change this item (add organization / source /
+   *  colours / sub-assemblies) are offered. Reading is never restricted. */
+  protected canModify = this.access.canModifyItem;
   private orgsApi = inject(Organizations);
   private router = inject(Router);
   protected tab = signal<Tab>('overview');
@@ -1134,9 +1141,7 @@ export class ItemDetailPanel {
     // same convention requested-items.ts already uses for this reason.
     const stage = (d.itemStage || '').toUpperCase();
     if (!stage.includes('DRAFT') && !stage.includes('REJECT')) return false;
-    return this.perms.canAny([
-      'item.create.ECRU', 'item.create.DYED', 'item.create.TWISTING', 'item.create.COVERING',
-    ]);
+    return this.access.canCreateItem();
   }
 
   protected openEdit(): void {

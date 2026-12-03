@@ -13,28 +13,54 @@ export class Permission {
   // as a stand-in wherever an employeeCode is required by an API.
   readonly fullName = environment.authEnabled ? this.auth.fullName : () => 'Dev User';
 
-  // Derived from a source:<erpSource> role (e.g. source:oracle,
-  // source:datatex-apparel) — not a token claim, since Keycloak isn't
-  // configured with a custom attribute/mapper for this. null means
-  // unrestricted: no source role assigned (or auth disabled, e.g. local
-  // dev) — callers should treat that as "let the user choose freely",
-  // not as a specific source.
-  //
-  // CMS is a special case: its users carry no source:cms realm role today
-  // (their token currently comes back with realm_access:null even though
-  // source:cms IS assigned in Keycloak — a client-scope/mapper problem on
-  // the mdm-web client, not something fixable here). Rather than block
-  // every CMS screen on that being fixed, holding ANY CMS_* client role is
-  // treated as an implicit source:cms — an explicit source:* role still
-  // wins if present, matching the "explicit beats inferred" rule the rest
-  // of this scheme already follows.
-  readonly source = computed<string | null>(() => {
+  /**
+   * Every source this user may work in, or null for "unrestricted" (no role
+   * says otherwise, or auth is disabled, e.g. local dev) — callers treat
+   * null as "let the user choose freely", not as a specific source.
+   *
+   * Three schemes feed it, strongest first:
+   *  1. YARN_* client roles (mdm-yarn-service): the Oracle roles open
+   *     'oracle', the Datatex roles 'datatex-apparel', and YARN_ADMIN both.
+   *     Oracle and Datatex stay independent -- holding one never opens the
+   *     other. CMS roles, if also held, add 'cms' (see below).
+   *  2. The older source:<erpSource> realm role (source:oracle,
+   *     source:datatex-apparel): a user with only that is locked to it, as
+   *     before. Ignored once YARN_* source roles exist -- those are the
+   *     authorisation now, and a stale source role must not narrow them.
+   *  3. CMS: its users carry no source:cms realm role today (their token
+   *     comes back with realm_access:null even though source:cms IS
+   *     assigned in Keycloak -- a client-scope/mapper problem on the mdm-web
+   *     client, not fixable here). Rather than block every CMS screen on
+   *     that, holding ANY CMS_* client role is treated as an implicit
+   *     source:cms.
+   *
+   * A YARN_SUSTAINABILITY_MANAGER alone opens no source: they manage shared
+   * master data and may look at it in either system, so they stay
+   * unrestricted.
+   */
+  readonly sources = computed<string[] | null>(() => {
     if (!environment.authEnabled) return null;
     const owned = this.roles();
+    const has = (r: string) => owned.includes(r);
+    const admin = has(YARN_ROLES.admin);
+    const hasCms = owned.some((r) => CMS_ROLES.any.includes(r));
+
+    const yarn: string[] = [];
+    if (admin || has(YARN_ROLES.oracleRequestor) || has(YARN_ROLES.oracleApprover)) yarn.push('oracle');
+    if (admin || has(YARN_ROLES.datatexRequestor) || has(YARN_ROLES.datatexApprover)) yarn.push('datatex-apparel');
+    if (yarn.length) return hasCms ? [...yarn, 'cms'] : yarn;
+
     const role = owned.find((r) => r.startsWith('source:'));
-    if (role) return role.slice('source:'.length);
-    if (owned.some((r) => CMS_ROLES.any.includes(r))) return 'cms';
+    if (role) return [role.slice('source:'.length)];
+    if (hasCms) return ['cms'];
     return null;
+  });
+
+  /** The one source this user is locked to, or null when they may use
+   *  several (or any). Kept for callers that only care about the lock. */
+  readonly source = computed<string | null>(() => {
+    const s = this.sources();
+    return s && s.length === 1 ? s[0] : null;
   });
 
   can(p: string): boolean {
@@ -48,6 +74,37 @@ export class Permission {
     return permissions.some((p) => owned.includes(p));
   }
 }
+
+/**
+ * Yarn/Core roles: client roles on the "mdm-yarn-service" resource server,
+ * assigned to users through Keycloak groups. AuthService merges every
+ * client's roles, so they arrive here with no extra plumbing.
+ *
+ * Oracle and Datatex are independent: a requestor of one cannot act in the
+ * other, and a requestor cannot approve. YARN_ADMIN covers everything.
+ * These checks only decide what the UI offers -- the Core service enforces
+ * the real rules.
+ */
+export const YARN_ROLES = {
+  admin: 'YARN_ADMIN',
+  oracleRequestor: 'YARN_ORACLE_REQUESTOR',
+  oracleApprover: 'YARN_ORACLE_APPROVER',
+  datatexRequestor: 'YARN_DATATEX_REQUESTOR',
+  datatexApprover: 'YARN_DATATEX_APPROVER',
+  sustainability: 'YARN_SUSTAINABILITY_MANAGER',
+  /** Create / edit / submit items and LOV requests. */
+  requestors: [] as string[],
+  /** Approve / reject items and LOV requests. */
+  approvers: [] as string[],
+  /** Anyone who works on items (opens Inventory and Requested items). */
+  items: [] as string[],
+  /** Any Yarn role at all (opens Master data). */
+  any: [] as string[],
+};
+YARN_ROLES.requestors = [YARN_ROLES.admin, YARN_ROLES.oracleRequestor, YARN_ROLES.datatexRequestor];
+YARN_ROLES.approvers = [YARN_ROLES.admin, YARN_ROLES.oracleApprover, YARN_ROLES.datatexApprover];
+YARN_ROLES.items = [...new Set([...YARN_ROLES.requestors, ...YARN_ROLES.approvers])];
+YARN_ROLES.any = [...YARN_ROLES.items, YARN_ROLES.sustainability];
 
 /**
  * CMS (Dyes & Chemicals) role groups, each a list of role strings that

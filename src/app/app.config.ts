@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { routes } from './app.routes';
 import { authTokenInterceptor } from './core/auth/auth-token.interceptor';
+import { authErrorInterceptor } from './core/auth/auth-error.interceptor';
 import { tempTokenInterceptor } from './core/auth/temp-token.interceptor';
 import { environment } from '../environments/environment';
 
@@ -14,7 +15,9 @@ import { environment } from '../environments/environment';
 // HTTP from a raw IP. Revert to provideMdmKeycloak() once that's fixed;
 // it's the more standard, more secure flow (SSO, no app-handled passwords).
 const authProviders = environment.authEnabled
-  ? [provideHttpClient(withInterceptors([authTokenInterceptor]))]
+  // Order matters: the error interceptor wraps the token one, so a retried
+  // call goes back through it and picks up the renewed token.
+  ? [provideHttpClient(withInterceptors([authErrorInterceptor, authTokenInterceptor]))]
   : [provideHttpClient(withInterceptors([tempTokenInterceptor]))];
 
 export const appConfig: ApplicationConfig = {

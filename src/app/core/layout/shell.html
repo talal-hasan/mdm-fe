@@ -27,7 +27,7 @@
   <div class="bar__right">
     @if (sourceCtx.canSwitch()) {
       <div class="bar__sourceSwitch" role="group" aria-label="Data source">
-        @for (s of sources; track s.id) {
+        @for (s of sources(); track s.id) {
           <button
             type="button"
             class="bar__sourceBtn"

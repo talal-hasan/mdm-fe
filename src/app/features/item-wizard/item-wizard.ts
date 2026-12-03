@@ -12,6 +12,7 @@ import { ItemCreate, CreateItemRequest, CreateItemResult } from './item-create';
 import { ApiError } from './api-error';
 import { Permission } from '../../core/auth/permission';
 import { SourceContext } from '../../core/auth/source-context';
+import { Access } from '../../core/auth/access';
 import { CmsItemWizard } from '../cms/cms-item-wizard';
 import { sourceYarnToComponent } from './Dyed.config';
 import { WizardStore } from './wizard-store';
@@ -62,6 +63,7 @@ interface SummaryRow {
 export class ItemWizard {
   protected store = inject(WizardStore);
   protected sourceCtx = inject(SourceContext);
+  private access = inject(Access);
   private inventory = inject(Inventory);
   private lov = inject(Lov);
   private organizationsApi = inject(Organizations);
@@ -78,7 +80,14 @@ export class ItemWizard {
   private route = inject(ActivatedRoute);
   private location = inject(Location);
 
-  protected readonly segments = SEGMENTS;
+  // The business segments this user may start an item in: a system their
+  // roles open AND where they may create (a Datatex approver, say, has no
+  // reason to see Apparel here). Users on the older roles keep both, or the
+  // one their source role locks them to -- see core/auth/access.ts.
+  protected readonly segments = computed(() => {
+    const open = new Set(this.sourceCtx.options().map((o) => o.id));
+    return SEGMENTS.filter((s) => open.has(s.erpSource) && this.access.canCreateItemFor(s.erpSource));
+  });
   protected isApparel = computed(() => this.segment()?.id === 'APPAREL');
 
   // Hosiery: fetched live from /inventory-items/form-type. Apparel: fetched
@@ -160,15 +169,15 @@ export class ItemWizard {
 
   protected segment = signal<SegmentOption | null>(null);
 
-  // Non-null when the logged-in user's Keycloak role locks them to one
-  // source (source:oracle / source:datatex-apparel) — in that case the
-  // Segment step is skipped entirely and this segment is auto-selected.
-  // null means unrestricted (dev mode, or a user without a source role) —
-  // existing free-choice behavior.
+  // Non-null when the logged-in user's roles leave exactly one segment to
+  // start an item in (a source:* role, or a single-system YARN_* requestor)
+  // — in that case the Segment step is skipped entirely and this segment is
+  // auto-selected. null means a real choice remains (dev mode, an
+  // unrestricted user, or a user with several systems) — existing
+  // free-choice behavior — or, with no segments at all, nothing to pick.
   protected allowedSegment = computed<SegmentOption | null>(() => {
-    const src = this.perms.source();
-    if (!src) return null;
-    return SEGMENTS.find((s) => s.erpSource === src) ?? null;
+    const list = this.segments();
+    return list.length === 1 ? list[0] : null;
   });
   protected selectedType = signal<string | null>(null);
 
@@ -1131,7 +1140,7 @@ export class ItemWizard {
     if (/^[1-9]$/.test(e.key)) {
       const i = Number(e.key) - 1;
       if (kind === 'segment') {
-        const seg = this.segments[i];
+        const seg = this.segments()[i];
         if (!seg) return;
         e.preventDefault();
         this.chooseSegment(seg);
@@ -1221,6 +1230,14 @@ export class ItemWizard {
     this.editLoading.set(true);
     this.editError.set(null);
     try {
+      // A direct link (?editOid=) skips the Edit button's own check, so the
+      // same rule is applied here before anything is loaded. The API would
+      // refuse the save anyway; this says so up front. CMS has its own wizard.
+      const activeSource = this.sourceCtx.active();
+      if (activeSource !== 'cms' && !this.access.canCreateItemFor(activeSource)) {
+        this.editError.set("Your account can't edit items in this system.");
+        return;
+      }
       const detail = await this.inventory.getDetailByOid(oid);
       if (!detail) {
         this.editError.set('Could not load this item — it may have been removed.');

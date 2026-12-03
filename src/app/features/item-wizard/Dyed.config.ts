@@ -67,10 +67,10 @@ export const DYED_CONFIG: YarnTypeConfig = {
     // natureFromSource). Unlocks if the yarn is cleared, and stays editable
     // when the yarn has no Nature of its own.
     {
-      key: 'nature', label: 'Nature', control: 'select', step: 'details', width: 'half', lov: { key: 'nature', strategy: 'static' },
+      key: 'nature', label: 'Nature', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'nature', strategy: 'static' },
       derive: (v) => (v['natureFromSource'] && v['sourceYarnOid'] && v['nature'] ? { value: v['nature'], lock: true } : null),
     },
-    { key: 'shadeTag', label: 'Shade tag', control: 'select', step: 'details', width: 'half', lov: { key: 'shadeTag', strategy: 'static' } },
+    { key: 'shadeTag', label: 'Shade tag', control: 'select', step: 'details', width: 'half', required: true, lov: { key: 'shadeTag', strategy: 'static' } },
     { key: 'specialTreatment', label: 'Special treatment', control: 'select', step: 'details', width: 'half', lov: { key: 'specialTreatment', strategy: 'static' } },
     { key: 'strength', label: 'Strength', control: 'select', step: 'details', width: 'half', lov: { key: 'strength', strategy: 'static' } },
     { key: 'claim', label: 'Claim', control: 'select', step: 'details', width: 'half', lov: { key: 'claim', strategy: 'static' } },
