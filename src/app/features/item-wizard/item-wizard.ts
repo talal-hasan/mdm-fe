@@ -1278,6 +1278,9 @@ export class ItemWizard {
         return;
       }
 
+      // Marks the store as editing an existing item (unlocks the HS code on
+      // Dyed so its description can be corrected, relaxes the yarn picker).
+      this.store.editMode.set(true);
       await this.populateOracleForm(detail, cfg, 'edit');
       const md = (detail.metadata ?? {}) as Record<string, unknown>;
 

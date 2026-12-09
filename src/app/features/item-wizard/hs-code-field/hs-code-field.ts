@@ -155,6 +155,10 @@ export class HsCodeField {
   // never typed into a Datatex item: a missing one is added in Master Data.
   protected locked = computed(() => {
     if (!this.field().lockedValue) return false;
+    // Editing a DRAFT/REJECTED Oracle item: the code was only locked to stop
+    // it being changed right after the source-yarn copy; a rejected item must
+    // be correctable, so the code and description open up again.
+    if (this.store.editMode() && !this.isDatatex()) return false;
     if (!this.isDatatex()) return true;
     return this.store.value('hsFromSource') === true && !!this.codeStr();
   });
@@ -191,7 +195,7 @@ export class HsCodeField {
         void this.enterBrowse();
         return;
       }
-      if (this.field().lockedValue) return;
+      if (this.field().lockedValue && !this.store.editMode()) return;
       if (this.browseOnly() && this.phase() === 'idle') {
         void this.enterBrowse();
         return;
