@@ -140,9 +140,36 @@ export class MasterDataStore {
     }
   }
 
+  // What the user typed in the search box, per entity. Sent to the API as
+  // `search` for the entities whose lists come from it (see isServerSearched),
+  // so a value is found even when it is not in the pages already loaded.
+  private readonly searches = signal<Record<string, string>>({});
+
+  /** Whether this entity's lists are searched by the API rather than just
+   *  filtered on the page: Oracle /core/lovs and /staging-lovs entities and
+   *  Datatex UGG codes. Fibers, certificates and brands come from their own
+   *  endpoints and keep the on-page filter. */
+  isServerSearched(key: string): boolean {
+    const e = this.entityFor(key);
+    return !!e && !e.contentFiber && !e.componentLovType && (!!e.uggCode || !!e.lovType);
+  }
+
+  /** Drops an entity's search, re-fetching its full lists only if one was set. */
+  async clearSearch(key: string): Promise<void> {
+    if (!this.searches()[key]) return;
+    await this.searchEntity(key, '');
+  }
+
+  /** Re-fetches one entity's lists for the given search text. */
+  async searchEntity(key: string, text: string): Promise<void> {
+    this.searches.update((m) => ({ ...m, [key]: text.trim() }));
+    await this.reloadEntity(key);
+  }
+
   async reloadEntity(key: string): Promise<void> {
     const entity = this.entityFor(key);
     if (!entity) return;
+    const search = this.searches()[key] ?? '';
 
     if (entity.uggCode) {
       // Datatex: "confirmed" is the same master-data lookup values shown
@@ -150,7 +177,7 @@ export class MasterDataStore {
       // filter — every value for this code regardless of item type),
       // rather than the staging workflow table filtered by stage.
       try {
-        const approved = await this.lov.listByUggCode(entity.uggCode);
+        const approved = await this.lov.listByUggCode(entity.uggCode, search);
         this.approvedEntries.update((m) => ({
           ...m,
           [key]: approved.map((o) => ({ value: o.value, label: o.label, code: o.code ?? o.value })),
@@ -161,7 +188,7 @@ export class MasterDataStore {
 
       try {
         const stage = this.stageFilter();
-        const pending = await this.staging.list(entity.uggCode, stage ? { stage } : {});
+        const pending = await this.staging.list(entity.uggCode, { ...(stage ? { stage } : {}), ...(search ? { search } : {}) });
         this.pendingEntries.update((m) => ({ ...m, [key]: pending }));
       } catch (err) {
         this.loadError.set(this.messageFor(err));
@@ -219,7 +246,7 @@ export class MasterDataStore {
     }
 
     try {
-      const approved = await this.fetchLovBrowse(entity.lovType!);
+      const approved = await this.fetchLovBrowse(entity.lovType!, search);
       this.approvedEntries.update((m) => ({ ...m, [key]: approved }));
     } catch (err) {
       this.loadError.set(this.messageFor(err));
@@ -228,7 +255,7 @@ export class MasterDataStore {
     if (entity.creatable && entity.stagingListType) {
       try {
         const stage = this.stageFilter();
-        const pending = await this.staging.list(entity.stagingListType, stage ? { stage } : {});
+        const pending = await this.staging.list(entity.stagingListType, { ...(stage ? { stage } : {}), ...(search ? { search } : {}) });
         this.pendingEntries.update((m) => ({ ...m, [key]: pending }));
       } catch (err) {
         this.loadError.set(this.messageFor(err));
@@ -403,7 +430,7 @@ export class MasterDataStore {
   }
 
   // ── /core/lovs browse — approved/production values ─────────────────────
-  private async fetchLovBrowse(type: string): Promise<LovOption[]> {
+  private async fetchLovBrowse(type: string, search = ''): Promise<LovOption[]> {
     const out: LovOption[] = [];
     let page = 0;
     while (page < 10) {
@@ -413,7 +440,7 @@ export class MasterDataStore {
           this.http.post<ApiLovsEnvelope>(
             `${environment.apiBaseUrl}/mdm/api/v1/core/lovs`,
             null,
-            { params: { type, pageNumber: String(page), pageSize: String(PAGE_SIZE), isActive: 'true' } },
+            { params: { type, ...(search ? { search } : {}), pageNumber: String(page), pageSize: String(PAGE_SIZE), isActive: 'true' } },
           ),
         );
       } catch (err) {

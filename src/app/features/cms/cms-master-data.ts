@@ -168,7 +168,7 @@ const PAGE_SIZES = [20, 50, 100];
                        is not tied to the approval status, since values
                        that came from ERP have no approval request at all
                        (currentStatus null) and can still be pushable. -->
-                  @if (perms.canAny(cmsRoles.lovManage)) {
+                  @if (perms.canAny(cmsRoles.lovSync)) {
                     @if (canSync(row, 'ORACLE')) {
                       <button type="button" class="btn btn--sm" [disabled]="isSyncing(row.oid, 'ORACLE')" (click)="sync(row, 'ORACLE')">
                         {{ isSyncing(row.oid, 'ORACLE') ? 'Syncing…' : 'Sync Oracle' }}

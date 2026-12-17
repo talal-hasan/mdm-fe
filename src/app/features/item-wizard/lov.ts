@@ -310,6 +310,8 @@ export class Lov {
         pageSize: String(PAGE_SIZE),
         isActive: 'true',
       };
+      // Searched server-side, e.g. /core/lovs?type=SHADE&search=BLUE PRELOVED
+      if (req.q.trim()) params['search'] = req.q.trim();
       const res = await firstValueFrom(
         this.http.post<ApiPagedResponse<ApiLovItem>>(
           `${environment.apiBaseUrl}/mdm/api/v1/core/lovs`,
@@ -668,12 +670,13 @@ export class Lov {
    * (unlike its use in fetchApparelAttribute above, which always scopes to
    * one item type for form fields).
    */
-  async listByUggCode(uggCode: string): Promise<LovOption[]> {
+  async listByUggCode(uggCode: string, search = ''): Promise<LovOption[]> {
     const items = await this.fetchAllPages<ApiDatatexLookupItem>(async (pageNumber) => {
       const body = {
         uggCode,
-        // No searchRequest: browsing everything, and an empty
+        // Without a search term there is no searchRequest at all: an empty
         // searchCriteria array fails the endpoint's own validation.
+        searchRequest: this.searchRequestFor(search.trim()),
         sortBy: 'position',
         sortDirection: 'asc',
         pageNumber,

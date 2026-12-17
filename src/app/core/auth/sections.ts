@@ -34,7 +34,7 @@ export const SECTIONS = {
   approvals: {
     label: 'Approvals',
     link: '/approvals',
-    roles: ['item.approve.L1', 'item.approve.L2', 'item.approve.steward', ...YARN_ROLES.approvers, ...CMS_ROLES.items],
+    roles: ['item.approve.L1', 'item.approve.L2', 'item.approve.steward', ...YARN_ROLES.approvers, ...CMS_ROLES.workflow],
   },
 } satisfies Record<string, AppSection>;
 

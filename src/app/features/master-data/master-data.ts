@@ -366,7 +366,9 @@ export class MasterData {
   protected approvedRowsAll = computed(() => {
     const q = this.filter().trim().toLowerCase();
     const list = this.store.approvedList(this.activeKey());
-    if (!q) return list;
+    // Already narrowed by the API (see onFilterInput) -- a second, label-only
+    // filter would hide matches the API found on code or OID.
+    if (!q || this.store.isServerSearched(this.activeKey())) return list;
     return list.filter((r) => r.label.toLowerCase().includes(q));
   });
 
@@ -376,7 +378,7 @@ export class MasterData {
   protected pendingRowsAll = computed<StagingLovItem[]>(() => {
     const q = this.filter().trim().toLowerCase();
     const list = this.store.pendingList(this.activeKey());
-    if (!q) return list;
+    if (!q || this.store.isServerSearched(this.activeKey())) return list;
     return list.filter(
       (r) => r.name.toLowerCase().includes(q) || (r.description ?? '').toLowerCase().includes(q),
     );
@@ -516,6 +518,7 @@ export class MasterData {
 
   // ── View / tab switching ────────────────────────────────────────────
   protected setView(v: View): void {
+    this.resetSearch();
     this.view.set(v);
     if (v === 'hscodes') void this.loadHsCodes();
     if (v === 'mappings') void this.mp.open();
@@ -526,6 +529,7 @@ export class MasterData {
   }
 
   protected setActive(key: string): void {
+    this.resetSearch();
     if (this.view() === 'confirmed') this.confirmedKey.set(key);
     else this.stagingKey.set(key);
     this.filter.set('');
@@ -536,10 +540,27 @@ export class MasterData {
     if (this.view() === 'staging') void this.store.reloadEntity(key);
   }
 
+  /** Drops the typed search (and any pending request for it) from the
+   *  entity being left, restoring its full list. */
+  private resetSearch(): void {
+    clearTimeout(this.searchTimer);
+    void this.store.clearSearch(this.activeKey());
+  }
+
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+
   protected onFilterInput(value: string): void {
     this.filter.set(value);
     this.approvedVisible.set(this.approvedPageSize());
     this.pendingVisible.set(this.pendingPageSize());
+    // The search box asks the API (e.g. /core/lovs?type=SHADE&search=BLUE
+    // PRELOVED) rather than only filtering what is already loaded. Held back
+    // briefly so it is not one request per keystroke.
+    if (this.view() === 'hscodes' || this.view() === 'mappings') return;
+    const key = this.activeKey();
+    if (!this.store.isServerSearched(key)) return;
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => void this.store.searchEntity(key, value), 400);
   }
 
   protected onStageFilterChange(stage: string): void {

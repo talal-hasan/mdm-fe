@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Access } from './access';
 import { AuthService } from './auth';
-import { Permission } from './permission';
+import { CMS_ROLES, Permission } from './permission';
 import { SECTIONS, homeSection } from './sections';
 import { SourceContext } from './source-context';
 
@@ -290,5 +290,40 @@ describe('Sections — who sees which screen', () => {
 
   it('a user with no recognised role has no landing screen', () => {
     expect(homeSection(setup(['offline_access', 'default-roles-mdm']).perms)).toBeNull();
+  });
+});
+
+describe('CMS PPC publisher (cms-ppc-publishers)', () => {
+  const PPC = 'CMS_PPC_PUBLISHER';
+  const opens = (roles: string[], section: { roles: string[] }) => setup(roles).perms.canAny(section.roles);
+
+  it('views Inventory, Requested items and Master data, but not Approvals', () => {
+    expect(opens([PPC], SECTIONS.inventory)).toBe(true);
+    expect(opens([PPC], SECTIONS.requested)).toBe(true);
+    expect(opens([PPC], SECTIONS.masterData)).toBe(true);
+    expect(opens([PPC], SECTIONS.approvals)).toBe(false);
+  });
+
+  it('cannot create, verify or approve, but can sync items and LOV values', () => {
+    const { perms } = setup([PPC]);
+    expect(perms.canAny(CMS_ROLES.create)).toBe(false);
+    expect(perms.canAny(CMS_ROLES.verify)).toBe(false);
+    expect(perms.canAny(CMS_ROLES.approve)).toBe(false);
+    expect(perms.canAny(CMS_ROLES.lovManage)).toBe(false);
+    expect(perms.canAny(CMS_ROLES.lovSync)).toBe(true);
+  });
+
+  it('is a CMS user: locked to the CMS source on its own', () => {
+    const { perms } = setup([PPC]);
+    expect(perms.sources()).toEqual(['cms']);
+  });
+
+  it('with an Oracle requestor role, gets both the Oracle and CMS views', () => {
+    const { perms, ctx, access } = setup([PPC, ORACLE_REQ]);
+    expect(perms.sources()).toEqual([O, 'cms']);
+    expect(ctx.canSwitch()).toBe(true);
+    expect(access.canCreateItemFor(O)).toBe(true);
+    ctx.setActive('cms');
+    expect(ctx.active()).toBe('cms');
   });
 });

@@ -128,8 +128,18 @@ export const CMS_ROLES = {
   verify: ['cms.item.verify', 'CMS_VERIFIER', 'CMS_ADMIN', 'cms.admin'],
   approve: ['cms.item.approve', 'CMS_APPROVER', 'CMS_ADMIN', 'cms.admin'],
   lovManage: ['cms.lov.manage', 'CMS_LOV_REQUESTOR', 'CMS_ADMIN', 'cms.admin'],
-  // Anyone who works on inventory items: requesting, verifying or
-  // approving them. Gates the item screens (Inventory, Requested items,
+  // PPC publishers (Keycloak group cms-ppc-publishers): read-only on items
+  // and Master data, whose one job is to send approved items and LOV values
+  // to Oracle and Datatex. They hold no create/verify/approve role.
+  ppcPublish: ['CMS_PPC_PUBLISHER', 'cms.ppc.publish', 'CMS_ADMIN', 'cms.admin'],
+  // Who sees the Sync Oracle / Sync Datatex controls on items and LOV values:
+  // publishers, plus the LOV requesters who already had them.
+  lovSync: [] as string[],
+  // Who works the request workflow (create / verify / approve). Gates
+  // Approvals -- a publisher has nothing to decide there.
+  workflow: [] as string[],
+  // Anyone who works on inventory items: requesting, verifying, approving
+  // or publishing them. Gates the item screens (Inventory, Requested items,
   // Banned chemicals). A LOV requester alone is NOT in here -- the backend
   // answers 403 to their inventory-item calls, so those screens would only
   // ever show an error.
@@ -139,7 +149,9 @@ export const CMS_ROLES = {
   // requests too) and infers source:cms — see `source` above.
   any: [] as string[],
 };
-CMS_ROLES.items = [...new Set([...CMS_ROLES.create, ...CMS_ROLES.verify, ...CMS_ROLES.approve])];
+CMS_ROLES.workflow = [...new Set([...CMS_ROLES.create, ...CMS_ROLES.verify, ...CMS_ROLES.approve])];
+CMS_ROLES.items = [...new Set([...CMS_ROLES.workflow, ...CMS_ROLES.ppcPublish])];
+CMS_ROLES.lovSync = [...new Set([...CMS_ROLES.lovManage, ...CMS_ROLES.ppcPublish])];
 CMS_ROLES.any = [...new Set([...CMS_ROLES.items, ...CMS_ROLES.lovManage])];
 
 // Added masterdata.create/submit/approve for the staging-LOV workflow —
