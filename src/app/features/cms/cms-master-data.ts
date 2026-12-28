@@ -206,7 +206,7 @@ const PAGE_SIZES = [20, 50, 100];
                        open to the verifier and to the approver too (see
                        canReject): the same REJECT action, which ends the
                        request as Rejected. -->
-                  @if (row.currentStatus === 'PENDING_VERIFICATION' && perms.canAny(cmsRoles.verify)) {
+                  @if (row.currentStatus === 'PENDING_VERIFICATION' && perms.canAny(cmsRoles.lovVerify)) {
                     <button type="button" class="btn btn--sm" [disabled]="isActing(row.oid)" (click)="performAction(row, 'VERIFY')">
                       {{ isActing(row.oid) ? 'Submitting…' : 'Verify' }}
                     </button>
@@ -216,7 +216,7 @@ const PAGE_SIZES = [20, 50, 100];
                       Reject
                     </button>
                   }
-                  @if (row.currentStatus === 'PENDING_APPROVAL' && perms.canAny(cmsRoles.approve)) {
+                  @if (row.currentStatus === 'PENDING_APPROVAL' && perms.canAny(cmsRoles.lovApprove)) {
                     <button type="button" class="btn btn--sm" [disabled]="isActing(row.oid)" (click)="performAction(row, 'APPROVE')">
                       {{ isActing(row.oid) ? 'Submitting…' : 'Approve' }}
                     </button>
@@ -457,9 +457,9 @@ export class CmsMasterData {
    */
   protected canReject(row: CmsLovEntry): boolean {
     if (row.currentStatus === 'PENDING_VERIFICATION') {
-      return this.perms.canAny(CMS_ROLES.verify) || this.perms.canAny(CMS_ROLES.approve);
+      return this.perms.canAny(CMS_ROLES.lovVerify) || this.perms.canAny(CMS_ROLES.lovApprove);
     }
-    return row.currentStatus === 'PENDING_APPROVAL' && this.perms.canAny(CMS_ROLES.approve);
+    return row.currentStatus === 'PENDING_APPROVAL' && this.perms.canAny(CMS_ROLES.lovApprove);
   }
 
   /** Hover text for an ERP sync status pill or filter option. */

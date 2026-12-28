@@ -125,8 +125,14 @@ YARN_ROLES.any = [...YARN_ROLES.items, YARN_ROLES.sustainability];
  */
 export const CMS_ROLES = {
   create: ['item.create.CMS', 'CMS_CODE_REQUESTOR', 'CMS_ADMIN', 'cms.admin'],
-  verify: ['cms.item.verify', 'CMS_VERIFIER', 'CMS_ADMIN', 'cms.admin'],
+  verify: ['cms.item.verify', 'CMS_VERIFIER', 'CMS_CODE_VERIFIER', 'CMS_ADMIN', 'cms.admin'],
   approve: ['cms.item.approve', 'CMS_APPROVER', 'CMS_ADMIN', 'cms.admin'],
+  // LOV-only verifier / approver (Keycloak CMS_LOV_VERIFIER / CMS_LOV_APPROVER):
+  // act on Master data LOV requests but, like a LOV requester, have no
+  // inventory-item access -- so they are NOT part of verify/approve above,
+  // which feed the item screens.
+  lovVerify: ['cms.item.verify', 'CMS_VERIFIER', 'CMS_LOV_VERIFIER', 'CMS_ADMIN', 'cms.admin'],
+  lovApprove: ['cms.item.approve', 'CMS_APPROVER', 'CMS_LOV_APPROVER', 'CMS_ADMIN', 'cms.admin'],
   lovManage: ['cms.lov.manage', 'CMS_LOV_REQUESTOR', 'CMS_ADMIN', 'cms.admin'],
   // PPC publishers (Keycloak group cms-ppc-publishers): read-only on items
   // and Master data, whose one job is to send approved items and LOV values
@@ -152,7 +158,9 @@ export const CMS_ROLES = {
 CMS_ROLES.workflow = [...new Set([...CMS_ROLES.create, ...CMS_ROLES.verify, ...CMS_ROLES.approve])];
 CMS_ROLES.items = [...new Set([...CMS_ROLES.workflow, ...CMS_ROLES.ppcPublish])];
 CMS_ROLES.lovSync = [...new Set([...CMS_ROLES.lovManage, ...CMS_ROLES.ppcPublish])];
-CMS_ROLES.any = [...new Set([...CMS_ROLES.items, ...CMS_ROLES.lovManage])];
+CMS_ROLES.any = [
+  ...new Set([...CMS_ROLES.items, ...CMS_ROLES.lovManage, ...CMS_ROLES.lovVerify, ...CMS_ROLES.lovApprove]),
+];
 
 // Added masterdata.create/submit/approve for the staging-LOV workflow —
 // segregated from masterdata.manage (page access) so create/submit/approve
