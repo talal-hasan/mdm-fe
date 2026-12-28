@@ -894,3 +894,43 @@
   .rq__table--typed .rq__c:nth-child(4),
   .rq__table--typed .rq__c:nth-child(5) { display: none; }
 }
+
+/* ── Modified date range + Excel export ────────────────────────── */
+.rq__filters { flex-wrap: wrap; align-items: center; }
+
+.rq__date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+
+  input { width: 150px; padding: 0 12px; }
+}
+
+.rq__dateLabel {
+  font-size: 11.5px;
+  color: var(--mdm-text-3);
+  white-space: nowrap;
+}
+
+.rq__btn--ghost {
+  color: var(--mdm-text);
+  background: var(--mdm-surface-1);
+  border: 0;
+  box-shadow: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rq__export {
+  margin-left: auto;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+
+  &:disabled { opacity: 0.55; cursor: default; filter: none; }
+}

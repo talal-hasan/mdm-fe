@@ -50,6 +50,25 @@
         <button type="button" class="search-clear__btn" (click)="clearFilter('description', rqDescInput)" aria-label="Clear">&#10005;</button>
       }
     </span>
+    <label class="rq__date" title="Modified from">
+      <span class="rq__dateLabel">Modified</span>
+      <input type="date" aria-label="Modified from" [max]="store.query().filters.modifiedTo ?? ''"
+        [value]="store.query().filters.modifiedFrom ?? ''"
+        (change)="store.setModifiedRange({ modifiedFrom: $any($event.target).value || undefined })" />
+    </label>
+    <label class="rq__date" title="Modified to">
+      <span class="rq__dateLabel">to</span>
+      <input type="date" aria-label="Modified to" [min]="store.query().filters.modifiedFrom ?? ''"
+        [value]="store.query().filters.modifiedTo ?? ''"
+        (change)="store.setModifiedRange({ modifiedTo: $any($event.target).value || undefined })" />
+    </label>
+    @if (store.query().filters.modifiedFrom || store.query().filters.modifiedTo) {
+      <button type="button" class="rq__btn rq__btn--ghost" (click)="store.setModifiedRange({ modifiedFrom: undefined, modifiedTo: undefined })">Clear dates</button>
+    }
+    <button type="button" class="rq__btn rq__export" [disabled]="exporting() || !store.rows().length" (click)="exportExcel()"
+      title="Downloads the rows currently loaded in this list">
+      {{ exporting() ? 'Exporting…' : 'Export Excel' }}
+    </button>
   </div>
 
   @if (store.loading() && store.items().length) {
@@ -77,7 +96,7 @@
         <span class="rq__c">Modified</span>
         <span class="rq__c rq__c--actions">Actions</span>
       </div>
-      @for (it of store.items(); track it.oid) {
+      @for (it of store.rows(); track it.oid) {
         <div class="rq__row">
           <span class="rq__c rq__c--id rq__link" (click)="openDetail(it.oid)">{{ it.itemCode || 'On approval' }}</span>
           @if (sourceCtx.active() === 'datatex-apparel') { <span class="rq__c rq__c--type">{{ it.itemTypeCode || '—' }}</span> }
@@ -97,6 +116,8 @@
             }
           </span>
         </div>
+      } @empty {
+        <div class="rq__row"><span class="rq__c">No loaded items were modified in this date range.@if (store.hasMore()) { Load more to look further back. }</span></div>
       }
     </div>
     @if (store.hasMore()) {

@@ -108,7 +108,7 @@
                   <div class="wz__successIcon">✓</div>
                   <h2 class="wz__h">Item created and approved</h2>
                   <p class="wz__sub">
-                    This item scored below the {{ 85 }}% similarity threshold, so it was auto-approved and synced to
+                    This item scored below the {{ threshold }}% similarity threshold, so it was auto-approved and synced to
                     ERP — no manual review needed.
                   </p>
                   <div class="wz__successCard">
@@ -141,7 +141,7 @@
                     <span class="wz__thresholdIcon">ⓘ</span>
                     <span>
                       On submit, this item is automatically compared against existing inventory. A top match under
-                      <strong>85%</strong> is auto-approved and synced to ERP immediately. <strong>85%</strong> or above
+                      <strong>{{ threshold }}%</strong> is auto-approved and synced to ERP immediately. <strong>{{ threshold }}%</strong> or above
                       routes it to <strong>Requested Items</strong> for manual review.
                     </span>
                   </div>

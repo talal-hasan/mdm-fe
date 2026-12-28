@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal, afterNextRender } from '@angular/
 import { Inventory } from './inventory';
 import { Item, ItemFilters, ItemListQuery } from './inventory.types';
 import { SourceContext } from '../../core/auth/source-context';
+import { matchesModified, ModifiedRange } from './item-list-tools';
 
 // Oracle inventory shows items past the request stage only: drafts and
 // rejected items live in Requested Items until they're approved. The
@@ -59,6 +60,18 @@ export class InventoryListStore {
     this.items.update((c) => [...c, ...res.items]);
     this.hasMore.set(!res.last);
     this.loading.set(false);
+  }
+
+  /** The loaded rows inside the Modified date range -- what the list shows
+   *  and what the Excel export contains. */
+  readonly rows = computed(() => {
+    const f = this.query().filters;
+    return f.modifiedFrom || f.modifiedTo ? this.items().filter((it) => matchesModified(it, f)) : this.items();
+  });
+
+  /** Browser-side only, so no reload: the range is applied to what is loaded. */
+  setModifiedRange(range: ModifiedRange): void {
+    this.query.update((q) => ({ ...q, filters: { ...q.filters, ...range } }));
   }
 
   patchFilters(patch: Partial<ItemFilters>): void {

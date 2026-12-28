@@ -45,7 +45,7 @@ export interface SimilarityResult {
 // PRODUCTION NOTE: not yet confirmed as configurable server-side — if it
 // turns out the real threshold differs or is itself returned by an API,
 // this is the one constant to change.
-export const SIMILARITY_AUTO_APPROVE_THRESHOLD = 85;
+export const SIMILARITY_AUTO_APPROVE_THRESHOLD = 95;
 
 @Injectable({ providedIn: 'root' })
 export class Similarity {

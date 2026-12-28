@@ -31,11 +31,18 @@ export interface Item {
   uom: string;
   isActive: boolean;
   modified: string | null;
+  /** Modified date as epoch ms, for the Modified date filter. */
+  modifiedAt?: number | null;
 }
 
 export interface ItemFilters {
   itemCode?: string;
   description?: string;
+  // Modified-date range, YYYY-MM-DD, inclusive. Matched in the browser on the
+  // rows already loaded (the list API has no documented date criterion), so
+  // it never reaches the request -- see Inventory.buildCriteria.
+  modifiedFrom?: string;
+  modifiedTo?: string;
   // true = active only, false = inactive only, undefined = both. Sent as
   // the isActive query param (Oracle) / body field (Datatex) that
   // /inventory-items and /datatex/yarn/items/search both already document

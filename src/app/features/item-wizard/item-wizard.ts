@@ -10,6 +10,7 @@ import { ApparelBcps, ApparelItems, ApparelItemRequest, ApparelPreviewResult, Ap
 import { ItemPreview, PreviewComponent, PreviewFiber, PreviewRequest } from './item-preview';
 import { ItemCreate, CreateItemRequest, CreateItemResult } from './item-create';
 import { ApiError } from './api-error';
+import { SIMILARITY_AUTO_APPROVE_THRESHOLD } from '../requested-items/similarity';
 import { Permission } from '../../core/auth/permission';
 import { SourceContext } from '../../core/auth/source-context';
 import { Access } from '../../core/auth/access';
@@ -61,6 +62,7 @@ interface SummaryRow {
   styleUrl: './item-wizard.scss',
 })
 export class ItemWizard {
+  protected readonly threshold = SIMILARITY_AUTO_APPROVE_THRESHOLD;
   protected store = inject(WizardStore);
   protected sourceCtx = inject(SourceContext);
   private access = inject(Access);

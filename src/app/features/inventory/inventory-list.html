@@ -23,8 +23,29 @@
       <option value="true" [selected]="store.query().filters.active === true">Active only</option>
       <option value="false" [selected]="store.query().filters.active === false">Inactive only</option>
     </select>
+    <!-- Matched in the browser against the rows loaded so far (see
+         InventoryListStore.rows); "Load more" brings in further matches. -->
+    <label class="inv__date" title="Modified from">
+      <span class="inv__dateLabel">Modified</span>
+      <input type="date" aria-label="Modified from" [max]="store.query().filters.modifiedTo ?? ''"
+        [value]="store.query().filters.modifiedFrom ?? ''"
+        (change)="store.setModifiedRange({ modifiedFrom: $any($event.target).value || undefined })" />
+    </label>
+    <label class="inv__date" title="Modified to">
+      <span class="inv__dateLabel">to</span>
+      <input type="date" aria-label="Modified to" [min]="store.query().filters.modifiedFrom ?? ''"
+        [value]="store.query().filters.modifiedTo ?? ''"
+        (change)="store.setModifiedRange({ modifiedTo: $any($event.target).value || undefined })" />
+    </label>
+    @if (store.query().filters.modifiedFrom || store.query().filters.modifiedTo) {
+      <button type="button" class="btn" (click)="store.setModifiedRange({ modifiedFrom: undefined, modifiedTo: undefined })">Clear dates</button>
+    }
 
     <div class="inv__actions">
+      <button class="btn" type="button" [disabled]="exporting() || !store.rows().length" (click)="exportExcel()"
+        title="Downloads the rows currently loaded in this list">
+        {{ exporting() ? 'Exporting…' : 'Export Excel' }}
+      </button>
       @if (access.canCreateItem()) {
         <button class="btn btn--primary" type="button" (click)="newItem()">+ New item</button>
       }
@@ -56,7 +77,7 @@
   </div>
 
   <cdk-virtual-scroll-viewport itemSize="40" class="inv__vp">
-    <div class="inv__row" *cdkVirtualFor="let it of store.items()">
+    <div class="inv__row" *cdkVirtualFor="let it of store.rows()">
       <span class="cell cell--code inv__link" (click)="openDetail(it.oid)">{{ it.itemCode }}</span>
       @if (isDatatex()) { <span class="cell cell--type">{{ it.itemTypeCode || '—' }}</span> }
       <span class="cell cell--desc" [title]="it.description">{{ it.description }}</span>
@@ -78,7 +99,7 @@
   </cdk-virtual-scroll-viewport>
 
   <footer class="inv__foot">
-    <span class="inv__count">{{ store.total() | number }} records · showing {{ store.items().length }}</span>
+    <span class="inv__count">{{ store.total() | number }} records · showing {{ store.rows().length }}</span>
     <span class="inv__footright">
       <label class="inv__per">Per page
         <select (change)="store.setPageSize(+$any($event.target).value)">

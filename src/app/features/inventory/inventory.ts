@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { SourceContext } from '../../core/auth/source-context';
 import { ApiError, ApiErrorDetail } from '../item-wizard/api-error';
+import { toEpochMs } from './item-list-tools';
 import {
   Item,
   ItemDetail,
@@ -509,6 +510,7 @@ function mapListItem(raw: Record<string, unknown>): Item {
     uom: String(raw['uom'] ?? ''),
     isActive: Boolean(raw['isActive']),
     modified: (raw['dateModifiedDisplay'] as string) ?? null,
+    modifiedAt: toEpochMs(raw['dateModified'] ?? raw['updatedAt']),
   };
 }
 
@@ -523,6 +525,7 @@ function mapDatatexListItem(raw: Record<string, unknown>): Item {
     uom: String(raw['uom'] ?? ''),
     isActive: Boolean(raw['isActive']),
     modified: (raw['dateModifiedDisplay'] as string) ?? (raw['updatedAtDisplay'] as string) ?? null,
+    modifiedAt: toEpochMs(raw['dateModified'] ?? raw['updatedAt']),
   };
 }
 

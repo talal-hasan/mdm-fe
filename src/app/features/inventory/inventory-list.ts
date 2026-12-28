@@ -8,6 +8,7 @@ import { InventoryListStore } from './inventory-list.store';
 import { ItemDetailPanel } from '../item-detail-panel/item-detail-panel';
 import { CmsInventoryList } from '../cms/cms-inventory-list';
 import { Router } from '@angular/router';
+import { exportItemsToExcel } from './item-list-tools';
 
 @Component({
   selector: 'app-inventory-list',
@@ -86,6 +87,23 @@ export class InventoryList {
 
   protected openDetail(oid: number): void {
     this.selectedOid.set(oid);
+  }
+
+  protected exporting = signal(false);
+  protected exportError = signal<string | null>(null);
+
+  /** Downloads the rows the list is showing (loaded rows, date range applied). */
+  protected async exportExcel(): Promise<void> {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    try {
+      await exportItemsToExcel(this.store.rows(), {
+        datatex: this.isDatatex(),
+        baseName: this.isDatatex() ? 'datatex-inventory-items' : 'oracle-inventory-items',
+      });
+    } finally {
+      this.exporting.set(false);
+    }
   }
 
   protected newItem() { this.router.navigate(['/inventory/new']); }

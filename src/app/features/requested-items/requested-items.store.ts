@@ -3,6 +3,7 @@ import { Inventory } from '../inventory/inventory';
 import { Item, ItemFilters, ItemListQuery } from '../inventory/inventory.types';
 import { ApiError, InventoryApproval, WorkflowActionBody } from './similarity';
 import { SourceContext } from '../../core/auth/source-context';
+import { matchesModified, ModifiedRange } from '../inventory/item-list-tools';
 
 // Oracle: shows everything NOT yet finally approved — Draft, In review, and
 // Rejected (so a rejected item can be corrected and resubmitted, same as
@@ -80,6 +81,18 @@ export class RequestedItemsStore {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** The loaded rows inside the Modified date range -- what the list shows
+   *  and what the Excel export contains. */
+  readonly rows = computed(() => {
+    const f = this.query().filters;
+    return f.modifiedFrom || f.modifiedTo ? this.items().filter((it) => matchesModified(it, f)) : this.items();
+  });
+
+  /** Browser-side only, so no reload: the range is applied to what is loaded. */
+  setModifiedRange(range: ModifiedRange): void {
+    this.query.update((q) => ({ ...q, filters: { ...q.filters, ...range } }));
   }
 
   patchFilters(patch: Partial<ItemFilters>): void {

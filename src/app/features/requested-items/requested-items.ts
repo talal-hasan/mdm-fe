@@ -10,6 +10,7 @@ import { Similarity, SimilarityResult, SIMILARITY_AUTO_APPROVE_THRESHOLD } from 
 import { Item } from '../inventory/inventory.types';
 import { CmsInventoryList } from '../cms/cms-inventory-list';
 import { ErpSync } from '../system/erp-sync';
+import { exportItemsToExcel } from '../inventory/item-list-tools';
 
 type WorkflowKind = 'submit' | 'approve' | 'reject';
 
@@ -123,6 +124,26 @@ export class RequestedItems {
     clearTimeout(this.timer);
     input.value = '';
     this.store.patchFilters({ [key]: undefined });
+  }
+
+  protected exporting = signal(false);
+
+  /** Downloads the rows the list is showing (loaded rows, date range applied). */
+  protected async exportExcel(): Promise<void> {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    try {
+      const datatex = this.sourceCtx.active() === 'datatex-apparel';
+      const name = await exportItemsToExcel(this.store.rows(), {
+        datatex,
+        baseName: datatex ? 'datatex-requested-items' : 'oracle-requested-items',
+      });
+      this.showNotice(`Exported ${name}.`);
+    } catch {
+      this.showNotice('Could not create the Excel file.');
+    } finally {
+      this.exporting.set(false);
+    }
   }
 
   protected openDetail(oid: number): void {
