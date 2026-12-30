@@ -4,21 +4,19 @@ import { Item, ItemFilters, ItemListQuery } from './inventory.types';
 import { SourceContext } from '../../core/auth/source-context';
 import { EXPORT_PAGE_SIZE, fetchAllItems, matchesModified, ModifiedRange } from './item-list-tools';
 
-// Oracle inventory shows items past the request stage only: drafts and
-// rejected items live in Requested Items until they're approved. The
-// stage comes back as both "REJECT" and "REJECTED" depending on the path.
-const ORACLE_HIDDEN_STAGES = ['DRAFT', 'REJECT', 'REJECTED'];
-const DATATEX_FINAL_STAGES = ['APPROVED', 'AUTOAPPROVED'];
+// The stages each Inventory list shows, filtered by the API so the record count
+// matches the rows. Oracle shows everything past the request stage (drafts and
+// rejected items live in Requested Items); Datatex only approved items.
+const ORACLE_STAGES = ['INPROCESS', 'APPROVED', 'AUTOAPPROVED'];
+const DATATEX_STAGES = ['APPROVED', 'AUTOAPPROVED'];
 
 @Injectable()
 export class InventoryListStore {
   private readonly api = inject(Inventory);
   private readonly sourceCtx = inject(SourceContext);
 
-  private get stageOpts(): { excludeStages?: string[]; requireStages?: string[] } {
-    return this.sourceCtx.active() === 'datatex-apparel'
-      ? { requireStages: DATATEX_FINAL_STAGES }
-      : { excludeStages: ORACLE_HIDDEN_STAGES };
+  private get stageOpts(): { stages: string[] } {
+    return { stages: this.sourceCtx.active() === 'datatex-apparel' ? DATATEX_STAGES : ORACLE_STAGES };
   }
 
   readonly query = signal<ItemListQuery>({

@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { RequestedItemsStore } from './requested-items.store';
 import { ItemDetailPanel } from '../item-detail-panel/item-detail-panel';
@@ -7,7 +8,7 @@ import { Permission } from '../../core/auth/permission';
 import { Access } from '../../core/auth/access';
 import { SourceContext } from '../../core/auth/source-context';
 import { Similarity, SimilarityResult, SIMILARITY_AUTO_APPROVE_THRESHOLD } from './similarity';
-import { Item } from '../inventory/inventory.types';
+import { Item, ItemSort } from '../inventory/inventory.types';
 import { CmsInventoryList } from '../cms/cms-inventory-list';
 import { ErpSync } from '../system/erp-sync';
 import { exportItemsToExcel } from '../inventory/item-list-tools';
@@ -16,13 +17,19 @@ type WorkflowKind = 'submit' | 'approve' | 'reject';
 
 @Component({
   selector: 'app-requested-items',
-  imports: [RouterLink, ItemDetailPanel, CmsInventoryList],
+  imports: [DecimalPipe, RouterLink, ItemDetailPanel, CmsInventoryList],
   providers: [RequestedItemsStore],
   templateUrl: './requested-items.html',
   styleUrl: './requested-items.scss',
 })
 export class RequestedItems {
   protected store = inject(RequestedItemsStore);
+  protected readonly pageSizes = [25, 50, 100];
+
+  protected sortMark(field: ItemSort['field']): string {
+    const s = this.store.query().sort;
+    return s.field !== field ? '⇅' : s.dir === 'asc' ? '↑' : '↓';
+  }
   protected perms = inject(Permission);
   private access = inject(Access);
   protected sourceCtx = inject(SourceContext);

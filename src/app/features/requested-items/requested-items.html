@@ -90,11 +90,11 @@
       [class.rq__table--typed]="sourceCtx.active() === 'datatex-apparel'"
     >
       <div class="rq__row rq__row--head">
-        <span class="rq__c rq__c--id">Item code</span>
+        <button type="button" class="rq__c rq__sort" (click)="store.setSort('itemCode')">Item code {{ sortMark('itemCode') }}</button>
         @if (sourceCtx.active() === 'datatex-apparel') { <span class="rq__c rq__c--type">Item type</span> }
-        <span class="rq__c rq__c--desc">Description</span>
+        <button type="button" class="rq__c rq__sort" (click)="store.setSort('description')">Description {{ sortMark('description') }}</button>
         <span class="rq__c">Stage</span>
-        <span class="rq__c">Modified</span>
+        <button type="button" class="rq__c rq__sort" (click)="store.setSort('updatedAt')">Modified {{ sortMark('updatedAt') }}</button>
         <span class="rq__c rq__c--actions">Actions</span>
       </div>
       @for (it of store.rows(); track it.oid) {
@@ -121,14 +121,28 @@
         <div class="rq__row"><span class="rq__c">No loaded items were modified in this date range.@if (store.hasMore()) { Load more to look further back. }</span></div>
       }
     </div>
-    @if (store.hasMore()) {
-      <button class="rq__more" type="button" [disabled]="store.loading()" (click)="store.loadMore()">
-        {{ store.loading() ? 'Loading…' : 'Load more' }}
-      </button>
-    }
+    <footer class="rq__foot">
+      <span class="rq__count">{{ store.total() | number }} records · showing {{ store.rows().length | number }}</span>
+      <span class="rq__footright">
+        <label class="rq__per">Per page
+          <select (change)="store.setPageSize(+$any($event.target).value)">
+            @for (n of pageSizes; track n) {
+              <option [value]="n" [selected]="n === store.query().pageSize">{{ n }}</option>
+            }
+          </select>
+        </label>
+        @if (store.hasMore()) {
+          <button class="rq__more" type="button" [disabled]="store.loading()" (click)="store.loadMore()">
+            {{ store.loading() ? 'Loading…' : 'Load more' }}
+          </button>
+        } @else {
+          <span class="rq__count">End of results</span>
+        }
+      </span>
+    </footer>
   } @else {
     <div class="rq__empty">
-      <p>No requests yet.</p>
+      <p>{{ store.query().filters.itemCode || store.query().filters.description ? 'No matching items.' : 'No requests yet.' }}</p>
       <a class="rq__btn" routerLink="/inventory/new">+ Item</a>
     </div>
   }

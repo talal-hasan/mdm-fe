@@ -78,58 +78,38 @@ export class Inventory {
   }
 
   /**
-   * Fetches one page of inventory items.
-   *
-   * `excludeStages` / `requireStages` express itemStage filtering. The
-   * search API only supports a single 'eq'/'like' criterion per field
-   * combined with AND logic — there's no server-side "IN (a, b)" or "NOT
-   * IN" — so multi-value filtering (e.g. Datatex's two "final" stages,
-   * Approved and AutoApproved) is done client-side on whatever one page
-   * comes back. A single requireStages value still gets pushed down as a
-   * real server-side criterion, which needs no filtering at all.
+   * Fetches one page of inventory items. `stages` limits it to those workflow
+   * stages; the API applies it across all pages, so totals are accurate.
    */
-  async list(q: ItemListQuery, opts: { excludeStages?: string[]; requireStages?: string[] } = {}): Promise<ItemPage> {
-    if (opts.requireStages?.length === 1) {
-      return this.fetchPage(q, [this.stageCriterion(opts.requireStages[0])]);
-    }
-    if (opts.requireStages?.length) {
-      const allow = new Set(opts.requireStages.map(normalizeStage));
-      return this.fetchFiltered(q, (it) => allow.has(normalizeStage(it.itemStage)));
-    }
-    if (opts.excludeStages?.length) {
-      const deny = new Set(opts.excludeStages.map(normalizeStage));
-      return this.fetchFiltered(q, (it) => !deny.has(normalizeStage(it.itemStage)));
-    }
-    return this.fetchPage(q, []);
+  async list(q: ItemListQuery, opts: { stages?: string[] } = {}): Promise<ItemPage> {
+    return this.fetchPage(q, opts.stages ?? []);
   }
 
-  private stageCriterion(stage: string): SearchCriterion {
-    return { filterKey: 'itemStage', value: stage, operation: 'eq' };
-  }
-
-  private buildCriteria(q: ItemListQuery, extra: SearchCriterion[]): SearchCriterion[] {
-    const criteria: SearchCriterion[] = [...extra];
+  private buildCriteria(q: ItemListQuery): SearchCriterion[] {
+    const criteria: SearchCriterion[] = [];
     if (q.filters.itemCode) criteria.push({ filterKey: 'itemCode', value: q.filters.itemCode, operation: 'like' });
     if (q.filters.description) criteria.push({ filterKey: 'description', value: q.filters.description, operation: 'like' });
     return criteria;
   }
 
-  private async fetchPage(q: ItemListQuery, extraCriteria: SearchCriterion[]): Promise<ItemPage> {
-    return this.isDatatex ? this.fetchPageDatatex(q, extraCriteria) : this.fetchPageOracle(q, extraCriteria);
+  private async fetchPage(q: ItemListQuery, stages: string[]): Promise<ItemPage> {
+    return this.isDatatex ? this.fetchPageDatatex(q, stages) : this.fetchPageOracle(q, stages);
   }
 
-  private async fetchPageOracle(q: ItemListQuery, extraCriteria: SearchCriterion[]): Promise<ItemPage> {
+  private async fetchPageOracle(q: ItemListQuery, stages: string[]): Promise<ItemPage> {
     const body = {
-      searchCriteria: this.buildCriteria(q, extraCriteria),
+      searchCriteria: this.buildCriteria(q),
       dataOperation: 'and' as const,
       dataCompare: 'caseInsensitive' as const,
     };
-    const params: Record<string, string> = {
+    const params: Record<string, string | string[]> = {
       pageNumber: String(q.pageNumber),
       pageSize: String(q.pageSize),
       sortBy: SORT_FIELD_MAP[q.sort.field] ?? q.sort.field,
       sortDirection: q.sort.dir,
     };
+    // An array is sent as a repeated parameter: stages=DRAFT&stages=REJECT.
+    if (stages.length) params['stages'] = stages;
     // Omitted entirely (rather than sent as an empty string) when unset —
     // /inventory-items treats true/false/omitted as active-only/inactive
     // -only/both, per searchInventoryItems' own doc comment above.
@@ -150,13 +130,13 @@ export class Inventory {
 
   // POST /datatex/yarn/items/search — pageNumber/pageSize/sortBy/sortDirection
   // travel inside the body here, unlike Oracle's query-param placement.
-  private async fetchPageDatatex(q: ItemListQuery, extraCriteria: SearchCriterion[]): Promise<ItemPage> {
+  private async fetchPageDatatex(q: ItemListQuery, stages: string[]): Promise<ItemPage> {
+    const criteria = this.buildCriteria(q);
     const body: Record<string, unknown> = {
-      searchRequest: {
-        searchCriteria: this.buildCriteria(q, extraCriteria),
-        dataOperation: 'and' as const,
-        dataCompare: 'caseInsensitive' as const,
-      },
+      // Left out when there is nothing to search: an empty criteria list is invalid.
+      ...(criteria.length
+        ? { searchRequest: { searchCriteria: criteria, dataOperation: 'and', dataCompare: 'caseInsensitive' } }
+        : {}),
       sortBy: SORT_FIELD_MAP[q.sort.field] ?? q.sort.field,
       sortDirection: q.sort.dir,
       pageNumber: q.pageNumber,
@@ -170,6 +150,7 @@ export class Inventory {
       this.http.post<ApiListResponse<Record<string, unknown>>>(
         `${environment.apiBaseUrl}/mdm/api/v1/core/datatex/yarn/items/search`,
         body,
+        stages.length ? { params: { stages } } : {},
       ),
     );
     return {
@@ -177,27 +158,6 @@ export class Inventory {
       totalElements: res.data?.totalElements ?? 0,
       last: res.data?.last ?? true,
     };
-  }
-
-  /**
-   * Fetches ONE page and keeps the rows the predicate accepts.
-   *
-   * This previously walked forward through pages until it had collected a
-   * full pageSize of matches (capped at ten). On a table where nearly every
-   * row is filtered out — Requested Items, where all but a handful of items
-   * are already approved — that meant up to ten sequential round-trips on
-   * every single load, which is what made the screen slow to open even
-   * though it had four rows to show.
-   *
-   * Now it is one request per user action. `last` still comes from the
-   * server's own paging, so "Load more" fetches the next page only when the
-   * user asks for it. A page can legitimately return zero matches; that is
-   * the same trade-off the CMS list already makes, and it is strictly
-   * better than spending ten requests to discover the same thing.
-   */
-  private async fetchFiltered(q: ItemListQuery, keep: (it: Item) => boolean): Promise<ItemPage> {
-    const raw = await this.fetchPage(q, []);
-    return { items: raw.items.filter(keep), totalElements: raw.totalElements, last: raw.last };
   }
 
   /**
@@ -494,10 +454,6 @@ export class Inventory {
     if (res.status !== 'SUCCESS') throw new ApiError(res.message, res.error);
     return res;
   }
-}
-
-function normalizeStage(s: string): string {
-  return (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
 function mapListItem(raw: Record<string, unknown>): Item {

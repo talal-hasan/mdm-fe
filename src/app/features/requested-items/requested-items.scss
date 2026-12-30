@@ -182,8 +182,6 @@
 }
 
 .rq__more {
-  align-self: flex-start;
-  margin-top: 12px;
   height: 40px;
   padding: 0 20px;
   font: inherit;
@@ -939,4 +937,49 @@
   flex: none;
   margin-right: 6px;
   vertical-align: -3px;
+}
+
+/* ── Sortable headings ─────────────────────────────────────────── */
+.rq__row--head .rq__sort {
+  padding: 0 12px 0 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+
+  &:hover { color: var(--mdm-accent); }
+}
+
+/* ── Count, page size, Load more ───────────────────────────────── */
+.rq__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.rq__footright {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.rq__per {
+  font-size: 12px;
+  color: var(--mdm-text-2);
+
+  select {
+    height: 32px;
+    margin-left: 8px;
+    padding: 0 8px;
+    font: inherit;
+    background: var(--mdm-surface-1);
+    border: 1px solid var(--mdm-outline);
+    border-radius: 8px;
+  }
 }

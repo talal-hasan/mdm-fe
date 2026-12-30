@@ -5,19 +5,9 @@ import { ApiError, InventoryApproval, WorkflowActionBody } from './similarity';
 import { SourceContext } from '../../core/auth/source-context';
 import { EXPORT_PAGE_SIZE, fetchAllItems, matchesModified, ModifiedRange } from '../inventory/item-list-tools';
 
-// Oracle: shows everything NOT yet finally approved — Draft, In review, and
-// Rejected (so a rejected item can be corrected and resubmitted, same as
-// the Master Data staging workflow). Only the final APPROVED state leaves
-// this list.
-// Both final stages leave this list — APPROVED (a reviewer's approval) and
-// AUTOAPPROVED (approved by the similarity check on create). Only APPROVED
-// used to be excluded, so auto-approved Oracle items showed up here.
-const ORACLE_FINAL_STAGES = ['APPROVED', 'AUTOAPPROVED'];
-
-// Datatex Apparel: same idea as Oracle — Draft/InProcess/Rejected all stay
-// here; only the two "final" stages (manual approval and the auto-approve
-// path) leave for Inventory.
-const DATATEX_FINAL_STAGES = ['APPROVED', 'AUTOAPPROVED'];
+// Everything not yet approved, for Oracle and Datatex alike. Drafts are in
+// because a new Datatex item starts as one and is submitted from this list.
+const REQUESTED_STAGES = ['DRAFT', 'INPROCESS', 'REJECT'];
 
 @Injectable()
 export class RequestedItemsStore {
@@ -26,14 +16,8 @@ export class RequestedItemsStore {
   private readonly sourceCtx = inject(SourceContext);
   readonly actionPending = signal<number | null>(null);
 
-  private get stageOpts(): { excludeStages?: string[]; requireStages?: string[] } {
-    return this.sourceCtx.active() === 'datatex-apparel'
-      ? { excludeStages: DATATEX_FINAL_STAGES }
-      : { excludeStages: ORACLE_FINAL_STAGES };
-  }
-
   readonly query = signal<ItemListQuery>({
-    filters: {},
+    filters: { active: true },
     sort: { field: 'updatedAt', dir: 'desc' },
     pageNumber: 0,
     pageSize: 50,
@@ -52,34 +36,44 @@ export class RequestedItemsStore {
     });
   }
 
+  // Bumped on every reload, so a slower, older response can't overwrite a newer one.
+  private loadId = 0;
+
   async reload(): Promise<void> {
+    const id = ++this.loadId;
     this.loading.set(true);
     const q = { ...this.query(), pageNumber: 0 };
     this.query.set(q);
     try {
-      const res = await this.api.list(q, this.stageOpts);
+      const res = await this.api.list(q, { stages: REQUESTED_STAGES });
+      if (id !== this.loadId) return;
       this.items.set(res.items);
       this.total.set(res.totalElements);
       this.hasMore.set(!res.last);
     } finally {
       // A failed request used to leave `loading` stuck on.
-      this.loading.set(false);
-      this.loaded.set(true);
+      if (id === this.loadId) {
+        this.loading.set(false);
+        this.loaded.set(true);
+      }
     }
   }
 
   async loadMore(): Promise<void> {
     if (this.loading() || !this.hasMore()) return;
+    const id = this.loadId;
     this.loading.set(true);
-    const nextPage = this.query().pageNumber + 1;
-    const q = { ...this.query(), pageNumber: nextPage };
-    this.query.set(q);
+    const q = { ...this.query(), pageNumber: this.query().pageNumber + 1 };
     try {
-      const res = await this.api.list(q, this.stageOpts);
+      const res = await this.api.list(q, { stages: REQUESTED_STAGES });
+      if (id !== this.loadId) return;
+      // Only now: a failed page is asked for again on the next click.
+      this.query.update((cur) => ({ ...cur, pageNumber: q.pageNumber }));
       this.items.update((c) => [...c, ...res.items]);
+      this.total.set(res.totalElements);
       this.hasMore.set(!res.last);
     } finally {
-      this.loading.set(false);
+      if (id === this.loadId) this.loading.set(false);
     }
   }
 
@@ -92,12 +86,11 @@ export class RequestedItemsStore {
   /** Every item matching the current filters and sort, loaded or not. */
   async exportRows(onProgress?: (fetched: number) => void): Promise<Item[]> {
     const q = this.query();
-    const opts = this.stageOpts;
     const source = this.sourceCtx.active();
     const items = await fetchAllItems((pageNumber) => {
       // The API client follows the current source; don't mix two systems.
       if (this.sourceCtx.active() !== source) throw new Error('Source changed during export.');
-      return this.api.list({ ...q, pageNumber, pageSize: EXPORT_PAGE_SIZE }, opts);
+      return this.api.list({ ...q, pageNumber, pageSize: EXPORT_PAGE_SIZE }, { stages: REQUESTED_STAGES });
     }, onProgress);
     return items.filter((it) => matchesModified(it, q.filters));
   }
@@ -120,36 +113,37 @@ export class RequestedItemsStore {
     void this.reload();
   }
 
+  setPageSize(size: number): void {
+    this.query.update((q) => ({ ...q, pageSize: size }));
+    void this.reload();
+  }
+
   // Submit moves Draft/Rejected → in review — the item stays in this list,
   // just under a different stage, so we refetch rather than remove it.
   async submit(oid: number, body: WorkflowActionBody): Promise<{ ok: boolean; error?: string }> {
-    return this.runAction(oid, () => this.approvalApi.submit(oid, body), 'refresh');
+    return this.runAction(oid, () => this.approvalApi.submit(oid, body));
   }
 
-  // Approve is a final state (leaves this list); reject stays visible so it
-  // can be corrected and resubmitted, so it also just refreshes.
+  // Approve is a final state, so the reload drops the item from this list;
+  // reject stays visible so it can be corrected and resubmitted.
   async approve(oid: number, body: WorkflowActionBody): Promise<{ ok: boolean; error?: string }> {
-    return this.runAction(oid, () => this.approvalApi.approve(oid, body), 'remove');
+    return this.runAction(oid, () => this.approvalApi.approve(oid, body));
   }
 
   async reject(oid: number, body: WorkflowActionBody): Promise<{ ok: boolean; error?: string }> {
-    return this.runAction(oid, () => this.approvalApi.reject(oid, body), 'refresh');
+    return this.runAction(oid, () => this.approvalApi.reject(oid, body));
   }
 
   private async runAction(
     oid: number,
     action: () => Promise<unknown>,
-    onSuccess: 'remove' | 'refresh',
   ): Promise<{ ok: boolean; error?: string }> {
     this.actionPending.set(oid);
     try {
       await action();
-      if (onSuccess === 'remove') {
-        this.items.update((items) => items.filter((i) => i.oid !== oid));
-        this.total.update((t) => Math.max(0, t - 1));
-      } else {
-        await this.reload();
-      }
+      // Always re-read: removing a row locally would shift the server's pages
+      // and make "Load more" skip an item.
+      await this.reload();
       return { ok: true };
     } catch (err) {
       const message = err instanceof ApiError ? err.detail?.detail || err.message : 'Something went wrong. Please try again.';
