@@ -181,23 +181,36 @@ export class StagingLov {
     const out: StagingLovItem[] = [];
     let page = 0;
     while (page < MAX_PAGES) {
-      const params: Record<string, string> = {
-        [this.isDatatex ? 'uggCode' : 'segmentNo']: typeOrUgg,
-        pageNumber: String(page),
-        pageSize: String(PAGE_SIZE),
-      };
-      if (opts.stage) params['stage'] = opts.stage;
-      if (opts.search) params['search'] = opts.search;
-
-      const res = await this.request<ApiPagedData<StagingLovItem>>('get', this.basePath, undefined, params);
-      const content = res?.content ?? [];
-      // Datatex rows may not populate `name` the way Oracle's do — fall
-      // back to `description` so callers reading row.name never see blank.
-      out.push(...content.map((item) => ({ ...item, name: item.name || item.description || '' })));
-      if (!res || res.last || content.length === 0) break;
+      const res = await this.page(typeOrUgg, { ...opts, pageNumber: page, pageSize: PAGE_SIZE });
+      out.push(...res.items);
+      if (res.last) break;
       page++;
     }
     return out;
+  }
+
+  /** One page of list(), with the server's total for the same filters. */
+  async page(
+    typeOrUgg: string,
+    opts: { stage?: LovStage; search?: string; pageNumber: number; pageSize: number },
+  ): Promise<{ items: StagingLovItem[]; total: number; last: boolean }> {
+    const params: Record<string, string> = {
+      [this.isDatatex ? 'uggCode' : 'segmentNo']: typeOrUgg,
+      pageNumber: String(opts.pageNumber),
+      pageSize: String(opts.pageSize),
+    };
+    if (opts.stage) params['stage'] = opts.stage;
+    if (opts.search) params['search'] = opts.search;
+
+    const res = await this.request<ApiPagedData<StagingLovItem>>('get', this.basePath, undefined, params);
+    const content = res?.content ?? [];
+    return {
+      // Datatex rows may not populate `name` the way Oracle's do — fall
+      // back to `description` so callers reading row.name never see blank.
+      items: content.map((item) => ({ ...item, name: item.name || item.description || '' })),
+      total: res?.totalElements ?? content.length,
+      last: !res || res.last || content.length === 0,
+    };
   }
 
   async create(body: CreateStagingLovBody): Promise<StagingLovItem> {

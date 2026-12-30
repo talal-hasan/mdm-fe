@@ -1,4 +1,4 @@
-import { Item } from './inventory.types';
+import { Item, ItemPage } from './inventory.types';
 
 /** A date as an <input type="date"> gives it: YYYY-MM-DD, local time. */
 export interface ModifiedRange {
@@ -40,6 +40,34 @@ export function toEpochMs(raw: unknown): number | null {
   return n < 1e11 ? n * 1000 : n;
 }
 
+// Export paging: rows per request, and requests in flight at once.
+export const EXPORT_PAGE_SIZE = 1000;
+const EXPORT_PARALLEL = 4;
+
+/**
+ * Reads a list from the first page to the last. `fetchPage` asks for
+ * EXPORT_PAGE_SIZE rows; a server that returns fewer per page is still read
+ * to the end, since only its `last` flag stops the walk.
+ */
+export async function fetchAllItems(
+  fetchPage: (pageNumber: number) => Promise<ItemPage>,
+  onProgress: (fetched: number) => void = () => {},
+): Promise<Item[]> {
+  // Keyed by oid: rows that move between pages mid-export come back twice.
+  const out = new Map<number, Item>();
+  for (let page = 0; ; page += EXPORT_PARALLEL) {
+    const batch = await Promise.all(
+      Array.from({ length: EXPORT_PARALLEL }, (_, i) =>
+        // One retry, so a single dropped request doesn't lose the export.
+        fetchPage(page + i).catch(() => fetchPage(page + i)),
+      ),
+    );
+    for (const res of batch) for (const item of res.items) out.set(item.oid, item);
+    onProgress(out.size);
+    if (batch.some((res) => res.last)) return [...out.values()];
+  }
+}
+
 export interface ItemExportOptions {
   /** Adds the Item type column (Datatex lists carry it). */
   datatex: boolean;
@@ -48,7 +76,7 @@ export interface ItemExportOptions {
 }
 
 /**
- * Downloads the given rows -- exactly what the list is showing -- as .xlsx.
+ * Downloads the given rows as .xlsx.
  * The writer is imported on demand so it stays out of the main bundle.
  */
 export async function exportItemsToExcel(items: Item[], opts: ItemExportOptions): Promise<string> {

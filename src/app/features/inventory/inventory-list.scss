@@ -666,3 +666,32 @@
   color: var(--mdm-text-3);
   white-space: nowrap;
 }
+
+/* ── Columns stay under their headings ──
+   The virtual scroller lets its content grow to the longest description,
+   which pushed the right-hand columns out of line with the header. Holding it
+   to the viewport's width truncates the description instead. On a window too
+   narrow for the columns, rows and header scroll sideways together. */
+.inv__vp ::ng-deep .cdk-virtual-scroll-content-wrapper {
+  width: 100%;
+}
+
+.inv__head .cell--desc,
+.inv__row .cell--desc {
+  min-width: 240px;
+}
+
+.inv__filters .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.btn__icon {
+  flex: none;
+  margin-right: 6px;
+}
+
+.inv__error {
+  font-size: 12.5px;
+  color: var(--mdm-danger);
+}

@@ -3,7 +3,7 @@ import { Inventory } from '../inventory/inventory';
 import { Item, ItemFilters, ItemListQuery } from '../inventory/inventory.types';
 import { ApiError, InventoryApproval, WorkflowActionBody } from './similarity';
 import { SourceContext } from '../../core/auth/source-context';
-import { matchesModified, ModifiedRange } from '../inventory/item-list-tools';
+import { EXPORT_PAGE_SIZE, fetchAllItems, matchesModified, ModifiedRange } from '../inventory/item-list-tools';
 
 // Oracle: shows everything NOT yet finally approved — Draft, In review, and
 // Rejected (so a rejected item can be corrected and resubmitted, same as
@@ -83,12 +83,24 @@ export class RequestedItemsStore {
     }
   }
 
-  /** The loaded rows inside the Modified date range -- what the list shows
-   *  and what the Excel export contains. */
+  /** The loaded rows inside the Modified date range -- what the list shows. */
   readonly rows = computed(() => {
     const f = this.query().filters;
     return f.modifiedFrom || f.modifiedTo ? this.items().filter((it) => matchesModified(it, f)) : this.items();
   });
+
+  /** Every item matching the current filters and sort, loaded or not. */
+  async exportRows(onProgress?: (fetched: number) => void): Promise<Item[]> {
+    const q = this.query();
+    const opts = this.stageOpts;
+    const source = this.sourceCtx.active();
+    const items = await fetchAllItems((pageNumber) => {
+      // The API client follows the current source; don't mix two systems.
+      if (this.sourceCtx.active() !== source) throw new Error('Source changed during export.');
+      return this.api.list({ ...q, pageNumber, pageSize: EXPORT_PAGE_SIZE }, opts);
+    }, onProgress);
+    return items.filter((it) => matchesModified(it, q.filters));
+  }
 
   /** Browser-side only, so no reload: the range is applied to what is loaded. */
   setModifiedRange(range: ModifiedRange): void {

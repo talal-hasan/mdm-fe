@@ -65,9 +65,10 @@
     @if (store.query().filters.modifiedFrom || store.query().filters.modifiedTo) {
       <button type="button" class="rq__btn rq__btn--ghost" (click)="store.setModifiedRange({ modifiedFrom: undefined, modifiedTo: undefined })">Clear dates</button>
     }
-    <button type="button" class="rq__btn rq__export" [disabled]="exporting() || !store.rows().length" (click)="exportExcel()"
-      title="Downloads the rows currently loaded in this list">
-      {{ exporting() ? 'Exporting…' : 'Export Excel' }}
+    <button type="button" class="rq__btn rq__export" [disabled]="exporting() || !store.total()" (click)="exportExcel()"
+      title="Downloads every item matching the current filters as Excel">
+      <svg class="rq__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></svg>
+      {{ exporting() ? 'Exporting…' : 'Export' }}
     </button>
   </div>
 
@@ -128,7 +129,7 @@
   } @else {
     <div class="rq__empty">
       <p>No requests yet.</p>
-      <a class="rq__btn" routerLink="/inventory/new">+ New item</a>
+      <a class="rq__btn" routerLink="/inventory/new">+ Item</a>
     </div>
   }
 </div>

@@ -23,8 +23,8 @@
       <option value="true" [selected]="store.query().filters.active === true">Active only</option>
       <option value="false" [selected]="store.query().filters.active === false">Inactive only</option>
     </select>
-    <!-- Matched in the browser against the rows loaded so far (see
-         InventoryListStore.rows); "Load more" brings in further matches. -->
+    <!-- Matched in the browser: on screen against the rows loaded so far
+         ("Load more" brings in further matches), on export against all. -->
     <label class="inv__date" title="Modified from">
       <span class="inv__dateLabel">Modified</span>
       <input type="date" aria-label="Modified from" [max]="store.query().filters.modifiedTo ?? ''"
@@ -42,12 +42,14 @@
     }
 
     <div class="inv__actions">
-      <button class="btn" type="button" [disabled]="exporting() || !store.rows().length" (click)="exportExcel()"
-        title="Downloads the rows currently loaded in this list">
-        {{ exporting() ? 'Exporting…' : 'Export Excel' }}
+      <button class="btn" type="button" [disabled]="exporting() || !store.total()" (click)="exportExcel()"
+        title="Downloads every item matching the current filters as Excel">
+        <svg class="btn__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></svg>
+        @if (!exporting()) { Export }
+        @else { Exporting {{ exported() | number }}… }
       </button>
       @if (access.canCreateItem()) {
-        <button class="btn btn--primary" type="button" (click)="newItem()">+ New item</button>
+        <button class="btn btn--primary" type="button" (click)="newItem()">+ Item</button>
       }
       @if (perms.can('item.import')) { <button class="btn" type="button">Import</button> }
       @if (perms.can('item.pushToErp')) { <button class="btn" type="button">ERP push</button> }
@@ -66,7 +68,9 @@
     </div>
   </div>
 
-  <div class="inv__head">
+  @if (exportError()) { <div class="inv__error" role="alert">{{ exportError() }}</div> }
+
+  <div class="inv__head" #head>
     <span class="cell cell--code" (click)="store.setSort('itemCode')">Item code &#8645;</span>
     @if (isDatatex()) { <span class="cell cell--type">Item type</span> }
     <span class="cell cell--desc">Description</span>
@@ -76,7 +80,8 @@
     @if (isVisible('isActive')) { <span class="cell cell--active">Active</span> }
   </div>
 
-  <cdk-virtual-scroll-viewport itemSize="40" class="inv__vp">
+  <!-- The header sits outside the viewport, so it is scrolled sideways in step with the rows. -->
+  <cdk-virtual-scroll-viewport itemSize="40" class="inv__vp" (scroll)="head.scrollLeft = $any($event.target).scrollLeft">
     <div class="inv__row" *cdkVirtualFor="let it of store.rows()">
       <span class="cell cell--code inv__link" (click)="openDetail(it.oid)">{{ it.itemCode }}</span>
       @if (isDatatex()) { <span class="cell cell--type">{{ it.itemTypeCode || '—' }}</span> }

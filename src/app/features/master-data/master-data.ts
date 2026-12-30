@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, resource, signal } from '@angular/core';
+import { Component, computed, effect, inject, resource, signal, untracked } from '@angular/core';
 import { FormTypes, FormTypeOption } from '../item-wizard/form-types';
 import { MappingsStore } from './mappings-store';
 import { Permission } from '../../core/auth/permission';
@@ -86,7 +86,18 @@ export class MasterData {
 
     effect(() => {
       this.sourceCtx.active(); // tracked — reload on source switch, not just on init
-      void this.store.loadAll();
+      untracked(() => void this.store.loadAll());
+    });
+
+    // Only the list being looked at is fetched, when it is opened.
+    effect(() => {
+      const source = this.sourceCtx.active();
+      const view = this.view();
+      const key = this.activeKey();
+      if (source === 'cms' || this.store.readySource() !== source) return;
+      if (view !== 'confirmed' && view !== 'staging') return;
+      if (!this.allEntities().some((e) => e.key === key)) return;
+      untracked(() => void this.store.reloadEntity(key));
     });
 
     // HS codes is a Datatex-only view.
@@ -98,9 +109,9 @@ export class MasterData {
 
   protected filter = signal('');
   protected readonly pageSizes = [25, 50, 100];
-  protected approvedPageSize = signal(50);
+  protected approvedPageSize = this.store.approvedPageSize;
   protected approvedVisible = signal(50);
-  protected pendingPageSize = signal(50);
+  protected pendingPageSize = this.store.pendingPageSize;
   protected pendingVisible = signal(50);
 
   // ── Add/Edit drawer ──────────────────────────────────────────────────
@@ -142,70 +153,79 @@ export class MasterData {
    *  code, every other list by its name/description. */
   protected identityKey = computed(() => (this.active().componentLovType ? 'lovCode' : 'name'));
 
-  /**
-   * As the user types a new entry in the Add drawer, shows whether that
-   * exact value already exists in this list — confirmed or still in
-   * staging. Exact means the whole value, ignoring case and surrounding
-   * spaces: "NAVY" matches "Navy", but not "NAVY 4874" (the old check
-   * listed anything merely containing what was typed). A match blocks
-   * saving — see draftValid.
-   *
-   * Every creatable list: the Oracle staging lists, Fiber, Certificate /
-   * Brand (compared on code) and every Datatex list. Client-side over the
-   * lists the store already holds, so no extra request. When editing a
-   * staging row, that row's own current value doesn't count.
-   */
-  protected nameMatches = computed<string[]>(() => {
-    const typed = String(this.draft()[this.identityKey()] ?? '').trim().toUpperCase();
-    if (!typed) return [];
+  // Server-paged lists hold only the pages loaded so far, so for those the
+  // Add drawer asks the API what already exists. A string, so that editing
+  // the drawer's other fields doesn't repeat the request.
+  private lookupParams = computed(() => {
+    const key = this.activeKey();
+    if (!this.showAdd() || !this.store.isServerSearched(key)) return undefined;
+    return JSON.stringify([key, String(this.draft()[this.identityKey()] ?? '').trim().toUpperCase()]);
+  });
+
+  private lookupRes = resource({
+    params: () => this.lookupParams(),
+    loader: async ({ params, abortSignal }) => {
+      // Waits out the typing before sending anything.
+      await new Promise((done) => setTimeout(done, 300));
+      if (abortSignal.aborted) return undefined;
+      const [key, text] = JSON.parse(params) as [string, string];
+      return { params, ...(await this.store.lookup(key, text)) };
+    },
+  });
+
+  private lookup = computed(() => {
+    const found = this.lookupRes.hasValue() ? this.lookupRes.value() : undefined;
+    return found && found.params === this.lookupParams() ? found : undefined;
+  });
+
+  protected checkFailed = computed(() => !!this.lookupParams() && !!this.lookupRes.error());
+
+  /** True until the API has answered for exactly what is typed. */
+  protected checking = computed(() => !!this.lookupParams() && !this.lookup() && !this.checkFailed());
+
+  /** Confirmed and staging values the typed one could clash with. A staging
+   *  row being edited doesn't count against itself. */
+  private candidates = computed<{ text: string; pending: boolean }[]>(() => {
     const key = this.activeKey();
     const editing = this.editingOid();
-    const candidates = [
-      ...this.store.approvedList(key).flatMap((o) => [o.value, o.label]),
-      ...this.store
-        .pendingList(key)
+    const server = !!this.lookupParams();
+    const approved = server ? (this.lookup()?.approved ?? []) : this.store.approvedList(key);
+    const pending = server ? (this.lookup()?.pending ?? []) : this.store.pendingList(key);
+    return [
+      ...approved.flatMap((o) => [o.value, o.label]).map((text) => ({ text, pending: false })),
+      ...pending
         .filter((p) => p.oid !== editing)
-        .flatMap((p) => [p.name, p.lovCode ?? '']),
+        .flatMap((p) => [p.name, p.lovCode ?? ''])
+        .map((text) => ({ text, pending: true })),
     ];
-    const out: string[] = [];
-    for (const c of candidates) {
-      const n = (c ?? '').trim();
-      if (n && n.toUpperCase() === typed && !out.includes(n)) out.push(n);
-    }
-    return out;
   });
 
   /**
-   * Every value already in this list — confirmed and staging — shown under
-   * the identity field of the Add drawer so the user can see what exists
-   * before creating something new (UAT: the drawer only ever showed a few
-   * look-alikes). The whole list shows on open and narrows to what
-   * contains the typed text; once nothing matches, the value is unique and
-   * the list goes away. Same candidates nameMatches checks, so a value can
-   * never be blocked as a duplicate without also being listed here.
+   * Every existing value, once each — shown under the identity field of the
+   * Add drawer so the user can see what there is before creating something
+   * new. It narrows to what contains the typed text; once nothing matches,
+   * the value is unique and the list goes away.
    */
   protected existingValues = computed<{ text: string; pending: boolean }[]>(() => {
-    const key = this.activeKey();
-    const editing = this.editingOid();
     const seen = new Set<string>();
     const out: { text: string; pending: boolean }[] = [];
-    const add = (raw: string | null | undefined, pending: boolean) => {
-      const text = (raw ?? '').trim();
+    for (const c of this.candidates()) {
+      const text = (c.text ?? '').trim();
       const k = text.toUpperCase();
-      if (!text || seen.has(k)) return;
+      if (!text || seen.has(k)) continue;
       seen.add(k);
-      out.push({ text, pending });
-    };
-    for (const o of this.store.approvedList(key)) {
-      add(o.value, false);
-      add(o.label, false);
-    }
-    for (const p of this.store.pendingList(key)) {
-      if (p.oid === editing) continue;
-      add(p.name, true);
-      add(p.lovCode, true);
+      out.push({ text, pending: c.pending });
     }
     return out.sort((a, b) => a.text.localeCompare(b.text));
+  });
+
+  /** An exact match (whole value, ignoring case) blocks saving — see draftValid. */
+  protected nameMatches = computed<string[]>(() => {
+    const typed = String(this.draft()[this.identityKey()] ?? '').trim().toUpperCase();
+    if (!typed) return [];
+    return this.existingValues()
+      .filter((v) => v.text.toUpperCase() === typed)
+      .map((v) => v.text);
   });
 
   protected filteredExisting = computed(() => {
@@ -213,6 +233,12 @@ export class MasterData {
     const all = this.existingValues();
     return typed ? all.filter((v) => v.text.toUpperCase().includes(typed)) : all;
   });
+
+  /** The drawer draws only this many; typing narrows the list. */
+  protected readonly existingLimit = 200;
+  protected shownExisting = computed(() => this.filteredExisting().slice(0, this.existingLimit));
+  /** How many matching values there are in all, drawn or not. */
+  protected existingTotal = computed(() => this.lookup()?.total ?? this.filteredExisting().length);
 
   protected isExactMatch(text: string): boolean {
     return text.toUpperCase() === String(this.draft()[this.identityKey()] ?? '').trim().toUpperCase();
@@ -372,8 +398,18 @@ export class MasterData {
     return list.filter((r) => r.label.toLowerCase().includes(q));
   });
 
-  protected approvedRows = computed(() => this.approvedRowsAll().slice(0, this.approvedVisible()));
-  protected approvedHasMore = computed(() => this.approvedVisible() < this.approvedRowsAll().length);
+  // A server-paged list holds exactly what has been asked for, and its count
+  // comes from the API. The others are whole, and revealed a page at a time.
+  private approvedPaging = computed(() => this.store.pageInfo(this.activeKey(), 'approved'));
+  private pendingPaging = computed(() => this.store.pageInfo(this.activeKey(), 'pending'));
+
+  protected approvedRows = computed(() =>
+    this.approvedPaging() ? this.approvedRowsAll() : this.approvedRowsAll().slice(0, this.approvedVisible()),
+  );
+  protected approvedTotal = computed(() => this.approvedPaging()?.total ?? this.approvedRowsAll().length);
+  protected approvedHasMore = computed(
+    () => this.approvedPaging()?.hasMore ?? this.approvedVisible() < this.approvedRowsAll().length,
+  );
 
   protected pendingRowsAll = computed<StagingLovItem[]>(() => {
     const q = this.filter().trim().toLowerCase();
@@ -384,25 +420,34 @@ export class MasterData {
     );
   });
 
-  protected pendingRows = computed(() => this.pendingRowsAll().slice(0, this.pendingVisible()));
-  protected pendingHasMore = computed(() => this.pendingVisible() < this.pendingRowsAll().length);
+  protected pendingRows = computed(() =>
+    this.pendingPaging() ? this.pendingRowsAll() : this.pendingRowsAll().slice(0, this.pendingVisible()),
+  );
+  protected pendingTotal = computed(() => this.pendingPaging()?.total ?? this.pendingRowsAll().length);
+  protected pendingHasMore = computed(
+    () => this.pendingPaging()?.hasMore ?? this.pendingVisible() < this.pendingRowsAll().length,
+  );
 
   protected loadMoreApproved(): void {
-    this.approvedVisible.update((v) => v + this.approvedPageSize());
+    if (this.approvedPaging()) void this.store.loadMore(this.activeKey(), 'approved');
+    else this.approvedVisible.update((v) => v + this.approvedPageSize());
   }
 
   protected loadMorePending(): void {
-    this.pendingVisible.update((v) => v + this.pendingPageSize());
+    if (this.pendingPaging()) void this.store.loadMore(this.activeKey(), 'pending');
+    else this.pendingVisible.update((v) => v + this.pendingPageSize());
   }
 
   protected setApprovedPageSize(size: number): void {
     this.approvedPageSize.set(size);
     this.approvedVisible.set(size);
+    if (this.approvedPaging()) void this.store.reloadEntity(this.activeKey());
   }
 
   protected setPendingPageSize(size: number): void {
     this.pendingPageSize.set(size);
     this.pendingVisible.set(size);
+    if (this.pendingPaging()) void this.store.reloadEntity(this.activeKey());
   }
 
   protected refEntityLabel = computed(() => {
@@ -518,6 +563,7 @@ export class MasterData {
 
   // ── View / tab switching ────────────────────────────────────────────
   protected setView(v: View): void {
+    if (v === this.view() && (v === 'confirmed' || v === 'staging')) return;
     this.resetSearch();
     this.view.set(v);
     if (v === 'hscodes') void this.loadHsCodes();
@@ -529,6 +575,7 @@ export class MasterData {
   }
 
   protected setActive(key: string): void {
+    if (key === this.activeKey()) return;
     this.resetSearch();
     if (this.view() === 'confirmed') this.confirmedKey.set(key);
     else this.stagingKey.set(key);
@@ -537,14 +584,13 @@ export class MasterData {
     this.addError.set(null);
     this.approvedVisible.set(this.approvedPageSize());
     this.pendingVisible.set(this.pendingPageSize());
-    if (this.view() === 'staging') void this.store.reloadEntity(key);
   }
 
   /** Drops the typed search (and any pending request for it) from the
-   *  entity being left, restoring its full list. */
+   *  entity being left. */
   private resetSearch(): void {
     clearTimeout(this.searchTimer);
-    void this.store.clearSearch(this.activeKey());
+    this.store.forgetSearch(this.activeKey());
   }
 
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -664,7 +710,7 @@ export class MasterData {
   protected draftValid = computed(() => {
     const d = this.draft();
     // An exact duplicate of an existing value can't be created again.
-    if (this.nameMatches().length) return false;
+    if (this.checking() || this.nameMatches().length) return false;
     return this.active().fields.every((f) => {
       if (!f.required) return true;
       const v = d[f.key];

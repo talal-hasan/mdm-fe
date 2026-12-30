@@ -43,7 +43,11 @@ interface ApiLovsEnvelope {
   code: number;
   status: string;
   message: string;
-  data: { content: { code: string; name: string; isActive: boolean }[]; last: boolean };
+  data: {
+    content: { code: string; name: string; isActive: boolean }[];
+    last: boolean;
+    totalElements: number;
+  };
   error: { errorCode: string; detail: string } | null;
 }
 
@@ -54,6 +58,29 @@ interface ApiYarnGroupEnvelope {
 }
 
 const PAGE_SIZE = 200;
+
+// The Add drawer's duplicate check: page size, and how many pages of matches
+// it will read while looking for an exact one.
+const LOOKUP_PAGE_SIZE = 200;
+const LOOKUP_MAX_PAGES = 10;
+
+export type ListKind = 'approved' | 'pending';
+
+/** Where a server-paged list has got to. */
+interface PageInfo {
+  total: number;
+  nextPage: number;
+  pageSize: number;
+  search: string;
+  hasMore: boolean;
+}
+
+/** What already exists for a value being typed into the Add drawer. */
+export interface ExistingLookup {
+  approved: LovOption[];
+  pending: StagingLovItem[];
+  total: number;
+}
 
 @Injectable({ providedIn: 'root' })
 export class MasterDataStore {
@@ -87,6 +114,30 @@ export class MasterDataStore {
   private readonly approvedEntries = signal<Record<string, LovOption[]>>({});
   private readonly pendingEntries = signal<Record<string, StagingLovItem[]>>({});
 
+  // The /core/lovs and staging lists are paged by the server: one request
+  // for the first page, then one per "Load more".
+  readonly approvedPageSize = signal(50);
+  readonly pendingPageSize = signal(50);
+  private readonly pages = {
+    approved: signal<Record<string, PageInfo | undefined>>({}),
+    pending: signal<Record<string, PageInfo | undefined>>({}),
+  };
+  private readonly loadIds: Record<string, number> = {};
+  private readonly busy = signal<Record<string, boolean>>({});
+
+  /** The source whose entity list is ready to have its values loaded. */
+  readonly readySource = signal<string | null>(null);
+
+  /** Undefined for a list that is loaded whole (fibers, certificates, brands,
+   *  Datatex confirmed values). */
+  pageInfo(key: string, kind: ListKind): PageInfo | undefined {
+    return this.pages[kind]()[key];
+  }
+
+  isLoading(key: string): boolean {
+    return !!this.busy()[key];
+  }
+
   readonly loading = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly actionPending = signal<number | null>(null);
@@ -109,30 +160,50 @@ export class MasterDataStore {
     return this.pendingEntries()[key] ?? [];
   }
 
+  // Dropdown values for 'ref' fields (a shade's Color). Kept apart from the
+  // on-screen list, which only holds the pages the user has asked for.
+  private readonly refEntries = signal<Record<string, LovOption[]>>({});
+
+  refOptions(key: string): LovOption[] {
+    return this.refEntries()[key] ?? [];
+  }
+
+  private async loadRefOptions(key: string): Promise<void> {
+    const type = this.entityFor(key)?.lovType;
+    if (!type) return;
+    try {
+      const options = await this.fetchLovBrowse(type);
+      this.refEntries.update((m) => ({ ...m, [key]: options }));
+    } catch (err) {
+      this.loadError.set(this.messageFor(err));
+    }
+  }
+
   /** Resolves a ref field's oidParent (a /core/lovs `code`) to a readable label. */
   refLabel(entityKey: string, oidParent: string | null | undefined): string {
     if (!oidParent) return '—';
-    const match = this.approvedList(entityKey).find((r) => r.code === String(oidParent));
+    const match = this.refOptions(entityKey).find((r) => r.code === String(oidParent));
     return match?.label ?? '—';
   }
 
   async loadAll(): Promise<void> {
     this.loading.set(true);
     this.loadError.set(null);
+    this.readySource.set(null);
+    const source = this.sourceCtx.active();
     try {
       if (this.isDatatex) {
         // Datatex has no segments/yarn-groups concept — fetch the live UGG
         // code list, build one entity per code, then load each.
         const codes = await this.uggTypes.list();
-        const entities = codes.map((c) => datatexEntity(c.code, c.description));
-        this.datatexEntities.set(entities);
-        await Promise.all(entities.map((e) => this.reloadEntity(e.key)));
+        this.datatexEntities.set(codes.map((c) => datatexEntity(c.code, c.description)));
       } else {
         const [segments, groups] = await Promise.all([this.staging.listSegments(), this.fetchYarnGroups()]);
         this.segments.set(segments);
         this.yarnGroups.set(groups);
-        await Promise.all(MASTER_DATA.map((e) => this.reloadEntity(e.key)));
       }
+      // Values are not fetched here: the screen loads the list being viewed.
+      this.readySource.set(source);
     } catch (err) {
       this.loadError.set(this.messageFor(err));
     } finally {
@@ -154,10 +225,9 @@ export class MasterDataStore {
     return !!e && !e.contentFiber && !e.componentLovType && (!!e.uggCode || !!e.lovType);
   }
 
-  /** Drops an entity's search, re-fetching its full lists only if one was set. */
-  async clearSearch(key: string): Promise<void> {
-    if (!this.searches()[key]) return;
-    await this.searchEntity(key, '');
+  /** Drops an entity's search. Its lists are re-fetched when next viewed. */
+  forgetSearch(key: string): void {
+    this.searches.update((m) => ({ ...m, [key]: '' }));
   }
 
   /** Re-fetches one entity's lists for the given search text. */
@@ -166,18 +236,37 @@ export class MasterDataStore {
     await this.reloadEntity(key);
   }
 
+  /** Loads an entity's lists from the start: the first page of each
+   *  server-paged one, all of the others. */
   async reloadEntity(key: string): Promise<void> {
     const entity = this.entityFor(key);
     if (!entity) return;
+    const id = (this.loadIds[key] ?? 0) + 1;
+    this.loadIds[key] = id;
+    this.busy.update((m) => ({ ...m, [key]: true }));
+    try {
+      await this.loadLists(entity, id);
+    } finally {
+      if (this.loadIds[key] === id) this.busy.update((m) => ({ ...m, [key]: false }));
+    }
+  }
+
+  private async loadLists(entity: MdEntity, id: number): Promise<void> {
+    const key = entity.key;
     const search = this.searches()[key] ?? '';
+    for (const f of entity.fields) if (f.type === 'ref') void this.loadRefOptions(f.ref!);
 
     if (entity.uggCode) {
       // Datatex: "confirmed" is the same master-data lookup values shown
       // in the item wizard's form fields (uggCode-scoped, no itemTypeCode
       // filter — every value for this code regardless of item type),
       // rather than the staging workflow table filtered by stage.
+      // Loaded whole: its rows repeat per item type, so only the full set
+      // gives a true count.
       try {
         const approved = await this.lov.listByUggCode(entity.uggCode, search);
+        if (this.loadIds[key] !== id) return;
+        this.pages.approved.update((m) => ({ ...m, [key]: undefined }));
         this.approvedEntries.update((m) => ({
           ...m,
           [key]: approved.map((o) => ({ value: o.value, label: o.label, code: o.code ?? o.value })),
@@ -186,13 +275,7 @@ export class MasterDataStore {
         this.loadError.set(this.messageFor(err));
       }
 
-      try {
-        const stage = this.stageFilter();
-        const pending = await this.staging.list(entity.uggCode, { ...(stage ? { stage } : {}), ...(search ? { search } : {}) });
-        this.pendingEntries.update((m) => ({ ...m, [key]: pending }));
-      } catch (err) {
-        this.loadError.set(this.messageFor(err));
-      }
+      await this.loadPage(entity, 'pending', id, 0);
       return;
     }
 
@@ -245,22 +328,116 @@ export class MasterDataStore {
       return;
     }
 
+    await this.loadPage(entity, 'approved', id, 0);
+    if (entity.creatable && entity.stagingListType) await this.loadPage(entity, 'pending', id, 0);
+  }
+
+  /** "Load more": appends the next page of a server-paged list. */
+  async loadMore(key: string, kind: ListKind): Promise<void> {
+    const entity = this.entityFor(key);
+    const info = this.pageInfo(key, kind);
+    if (!entity || !info?.hasMore || this.isLoading(key)) return;
+    const id = this.loadIds[key];
+    this.busy.update((m) => ({ ...m, [key]: true }));
     try {
-      const approved = await this.fetchLovBrowse(entity.lovType!, search);
-      this.approvedEntries.update((m) => ({ ...m, [key]: approved }));
+      await this.loadPage(entity, kind, id, info.nextPage);
+    } finally {
+      if (this.loadIds[key] === id) this.busy.update((m) => ({ ...m, [key]: false }));
+    }
+  }
+
+  /** Fetches one page; page 0 replaces the list, later ones extend it. A
+   *  response for a load that has since been restarted is dropped. */
+  private async loadPage(entity: MdEntity, kind: ListKind, id: number, page: number): Promise<void> {
+    const key = entity.key;
+    // Later pages must be cut the same way as the first one was.
+    const info = page ? this.pageInfo(key, kind) : undefined;
+    const search = info?.search ?? this.searches()[key] ?? '';
+    const pageSize =
+      info?.pageSize ?? (kind === 'approved' ? this.approvedPageSize() : this.pendingPageSize());
+    const remember = (total: number, last: boolean) =>
+      this.pages[kind].update((m) => ({
+        ...m,
+        [key]: { total, nextPage: page + 1, pageSize, search, hasMore: !last },
+      }));
+
+    try {
+      if (kind === 'approved') {
+        const res = await this.fetchLovPage(entity.lovType!, search, page, pageSize);
+        if (this.loadIds[key] !== id) return;
+        this.approvedEntries.update((m) => ({ ...m, [key]: [...(page ? m[key] ?? [] : []), ...res.items] }));
+        remember(res.totalElements, res.last);
+      } else {
+        const stage = this.stageFilter();
+        const res = await this.staging.page(entity.uggCode ?? entity.stagingListType!, {
+          ...(stage ? { stage } : {}),
+          ...(search ? { search } : {}),
+          pageNumber: page,
+          pageSize,
+        });
+        if (this.loadIds[key] !== id) return;
+        this.pendingEntries.update((m) => ({ ...m, [key]: [...(page ? m[key] ?? [] : []), ...res.items] }));
+        remember(res.total, res.last);
+      }
     } catch (err) {
       this.loadError.set(this.messageFor(err));
     }
+  }
 
-    if (entity.creatable && entity.stagingListType) {
-      try {
-        const stage = this.stageFilter();
-        const pending = await this.staging.list(entity.stagingListType, { ...(stage ? { stage } : {}), ...(search ? { search } : {}) });
-        this.pendingEntries.update((m) => ({ ...m, [key]: pending }));
-      } catch (err) {
-        this.loadError.set(this.messageFor(err));
+  /**
+   * Asks the server what already matches a value being added, since the list
+   * on screen holds only some pages. Covers every stage, whatever the screen's
+   * stage filter says.
+   */
+  async lookup(key: string, text: string): Promise<ExistingLookup> {
+    const entity = this.entityFor(key);
+    if (!entity) return { approved: [], pending: [], total: 0 };
+    const want = text.trim().toUpperCase();
+    const is = (v: string | null | undefined) => !!want && (v ?? '').trim().toUpperCase() === want;
+
+    const collect = async <T>(
+      fetch: (page: number) => Promise<{ items: T[]; total: number; last: boolean }>,
+      exact: (item: T) => boolean,
+    ) => {
+      const items: T[] = [];
+      let total = 0;
+      for (let page = 0; page < (want ? LOOKUP_MAX_PAGES : 1); page++) {
+        const res = await fetch(page);
+        items.push(...res.items);
+        total = res.total;
+        if (res.last || res.items.some(exact)) break;
       }
-    }
+      return { items, total };
+    };
+
+    const approved = entity.lovType
+      ? await collect(
+          async (page) => {
+            const res = await this.fetchLovPage(entity.lovType!, text.trim(), page, LOOKUP_PAGE_SIZE);
+            return { items: res.items, total: res.totalElements, last: res.last };
+          },
+          (o) => is(o.value),
+        )
+      : // Datatex confirmed values are all on the page already.
+        (() => {
+          const items = this.approvedList(key).filter((o) => o.label.toUpperCase().includes(want));
+          return { items, total: items.length };
+        })();
+
+    const stagingType = entity.uggCode ?? (entity.creatable ? entity.stagingListType : undefined);
+    const pending = stagingType
+      ? await collect(
+          (page) =>
+            this.staging.page(stagingType, {
+              ...(want ? { search: text.trim() } : {}),
+              pageNumber: page,
+              pageSize: LOOKUP_PAGE_SIZE,
+            }),
+          (p) => is(p.name),
+        )
+      : { items: [], total: 0 };
+
+    return { approved: approved.items, pending: pending.items, total: approved.total + pending.total };
   }
 
   async create(entity: MdEntity, body: CreateStagingLovBody): Promise<{ ok: boolean; error?: string }> {
@@ -430,34 +607,48 @@ export class MasterDataStore {
   }
 
   // ── /core/lovs browse — approved/production values ─────────────────────
-  private async fetchLovBrowse(type: string, search = ''): Promise<LovOption[]> {
+  private async fetchLovBrowse(type: string): Promise<LovOption[]> {
     const out: LovOption[] = [];
     let page = 0;
     while (page < 10) {
-      let res: ApiLovsEnvelope;
-      try {
-        res = await firstValueFrom(
-          this.http.post<ApiLovsEnvelope>(
-            `${environment.apiBaseUrl}/mdm/api/v1/core/lovs`,
-            null,
-            { params: { type, ...(search ? { search } : {}), pageNumber: String(page), pageSize: String(PAGE_SIZE), isActive: 'true' } },
-          ),
-        );
-      } catch (err) {
-        if (err instanceof HttpErrorResponse && err.error) {
-          const b = err.error as Partial<ApiLovsEnvelope>;
-          throw new ApiError(b.message ?? err.message, b.error ?? null);
-        }
-        throw err;
-      }
-      if (res.status !== 'SUCCESS') throw new ApiError(res.message, res.error);
-
-      const content = res.data?.content ?? [];
-      out.push(...content.filter((i) => i.isActive).map((i) => ({ value: i.name, label: i.name, code: i.code })));
-      if (res.data?.last || content.length === 0) break;
+      const res = await this.fetchLovPage(type, '', page, PAGE_SIZE);
+      out.push(...res.items);
+      if (res.last) break;
       page++;
     }
     return out;
+  }
+
+  private async fetchLovPage(
+    type: string,
+    search: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ items: LovOption[]; last: boolean; totalElements: number }> {
+    let res: ApiLovsEnvelope;
+    try {
+      res = await firstValueFrom(
+        this.http.post<ApiLovsEnvelope>(
+          `${environment.apiBaseUrl}/mdm/api/v1/core/lovs`,
+          null,
+          { params: { type, ...(search ? { search } : {}), pageNumber: String(page), pageSize: String(pageSize), isActive: 'true' } },
+        ),
+      );
+    } catch (err) {
+      if (err instanceof HttpErrorResponse && err.error) {
+        const b = err.error as Partial<ApiLovsEnvelope>;
+        throw new ApiError(b.message ?? err.message, b.error ?? null);
+      }
+      throw err;
+    }
+    if (res.status !== 'SUCCESS') throw new ApiError(res.message, res.error);
+
+    const content = res.data?.content ?? [];
+    return {
+      items: content.filter((i) => i.isActive).map((i) => ({ value: i.name, label: i.name, code: i.code })),
+      last: !!res.data?.last || content.length === 0,
+      totalElements: res.data?.totalElements ?? 0,
+    };
   }
 
   // ── /core/yarn-groups — Process's yarn-group multi-select ─────────────

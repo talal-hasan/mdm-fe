@@ -91,16 +91,23 @@ export class InventoryList {
 
   protected exporting = signal(false);
   protected exportError = signal<string | null>(null);
+  protected exported = signal(0);
 
-  /** Downloads the rows the list is showing (loaded rows, date range applied). */
+  /** Downloads every item matching the filters, not just the rows loaded. */
   protected async exportExcel(): Promise<void> {
     if (this.exporting()) return;
     this.exporting.set(true);
+    this.exportError.set(null);
+    this.exported.set(0);
+    const datatex = this.isDatatex();
     try {
-      await exportItemsToExcel(this.store.rows(), {
-        datatex: this.isDatatex(),
-        baseName: this.isDatatex() ? 'datatex-inventory-items' : 'oracle-inventory-items',
+      const items = await this.store.exportRows((n) => this.exported.set(n));
+      await exportItemsToExcel(items, {
+        datatex,
+        baseName: datatex ? 'datatex-inventory-items' : 'oracle-inventory-items',
       });
+    } catch {
+      this.exportError.set('Could not create the Excel file. Please try again.');
     } finally {
       this.exporting.set(false);
     }

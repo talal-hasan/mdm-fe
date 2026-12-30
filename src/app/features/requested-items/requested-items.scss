@@ -934,3 +934,9 @@
 
   &:disabled { opacity: 0.55; cursor: default; filter: none; }
 }
+
+.rq__icon {
+  flex: none;
+  margin-right: 6px;
+  vertical-align: -3px;
+}

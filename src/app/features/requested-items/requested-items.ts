@@ -128,13 +128,13 @@ export class RequestedItems {
 
   protected exporting = signal(false);
 
-  /** Downloads the rows the list is showing (loaded rows, date range applied). */
+  /** Downloads every item matching the filters, not just the rows loaded. */
   protected async exportExcel(): Promise<void> {
     if (this.exporting()) return;
     this.exporting.set(true);
     try {
       const datatex = this.sourceCtx.active() === 'datatex-apparel';
-      const name = await exportItemsToExcel(this.store.rows(), {
+      const name = await exportItemsToExcel(await this.store.exportRows(), {
         datatex,
         baseName: datatex ? 'datatex-requested-items' : 'oracle-requested-items',
       });

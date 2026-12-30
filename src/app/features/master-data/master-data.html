@@ -204,7 +204,10 @@
   <!-- ── Confirmed: read-only list ─────────────────────────────────── -->
   @if (view() === 'confirmed') {
     @if (!approvedRowsAll().length) {
-      <div class="md__empty">No confirmed {{ active().label.toLowerCase() }} values found.</div>
+      <div class="md__empty">
+        @if (store.loading() || store.isLoading(activeKey())) { Loading… }
+        @else { No confirmed {{ active().label.toLowerCase() }} values found. }
+      </div>
     } @else {
       <!-- Two fields per record, so these tile across the width instead
            of taking one full-width row each. Each tile is self-describing
@@ -219,7 +222,7 @@
       </div>
       <footer class="md__foot">
         <span class="md__count">
-          <strong>{{ approvedRowsAll().length | number }}</strong> records · showing {{ approvedRows().length | number }}
+          <strong>{{ approvedTotal() | number }}</strong> records · showing {{ approvedRows().length | number }}
         </span>
         <span class="md__footright">
           <label class="md__per">Per page
@@ -228,8 +231,8 @@
             </select>
           </label>
           @if (approvedHasMore()) {
-            <button type="button" class="btn md__more" [disabled]="store.loading()" (click)="loadMoreApproved()">
-              {{ store.loading() ? 'Loading…' : 'Load more' }}
+            <button type="button" class="btn md__more" [disabled]="store.isLoading(activeKey())" (click)="loadMoreApproved()">
+              {{ store.isLoading(activeKey()) ? 'Loading…' : 'Load more' }}
             </button>
           } @else {
             <span class="md__end">End of results</span>
@@ -242,7 +245,10 @@
   <!-- ── Staging: workflow table ───────────────────────────────────── -->
   @if (view() === 'staging') {
     @if (!pendingRowsAll().length) {
-      <div class="md__empty">Nothing here{{ store.stageFilter() ? ' for stage ' + store.stageFilter() : '' }}.</div>
+      <div class="md__empty">
+        @if (store.loading() || store.isLoading(activeKey())) { Loading… }
+        @else { Nothing here{{ store.stageFilter() ? ' for stage ' + store.stageFilter() : '' }}. }
+      </div>
     } @else {
       <div class="md__table">
         <div class="md__row md__row--head">
@@ -311,7 +317,7 @@
       </div>
       <footer class="md__foot">
         <span class="md__count">
-          <strong>{{ pendingRowsAll().length | number }}</strong> records · showing {{ pendingRows().length | number }}
+          <strong>{{ pendingTotal() | number }}</strong> records · showing {{ pendingRows().length | number }}
         </span>
         <span class="md__footright">
           <label class="md__per">Per page
@@ -320,8 +326,8 @@
             </select>
           </label>
           @if (pendingHasMore()) {
-            <button type="button" class="btn md__more" [disabled]="store.loading()" (click)="loadMorePending()">
-              {{ store.loading() ? 'Loading…' : 'Load more' }}
+            <button type="button" class="btn md__more" [disabled]="store.isLoading(activeKey())" (click)="loadMorePending()">
+              {{ store.isLoading(activeKey()) ? 'Loading…' : 'Load more' }}
             </button>
           } @else {
             <span class="md__end">End of results</span>
@@ -357,6 +363,11 @@
                 (input)="setDraftText(f.key, $any($event.target))"
               />
               @if (f.key === identityKey()) {
+                @if (checking()) {
+                  <p class="md__existingNone">Checking existing values…</p>
+                } @else if (checkFailed()) {
+                  <p class="md__existingNone">Couldn't check for existing values.</p>
+                }
                 @if (nameMatches().length) {
                   <div class="md__matches">
                     <span class="md__matchesLabel">Already exists — use the existing value instead of creating it again:</span>
@@ -368,18 +379,23 @@
                 @if (filteredExisting().length) {
                   <div class="md__existing">
                     <span class="md__existingLabel">
-                      Existing values ({{ filteredExisting().length }}{{ filteredExisting().length !== existingValues().length ? ' of ' + existingValues().length : '' }})
+                      Existing values ({{ existingTotal() | number }})
                     </span>
                     <ul class="md__existingList">
-                      @for (v of filteredExisting(); track v.text) {
+                      @for (v of shownExisting(); track v.text) {
                         <li class="md__existingItem" [class.is-exact]="isExactMatch(v.text)">
                           <span>{{ v.text }}</span>
                           @if (v.pending) { <span class="md__existingTag">staging</span> }
                         </li>
                       }
+                      @if (existingTotal() > shownExisting().length) {
+                        <li class="md__existingItem">
+                          <span>{{ existingTotal() - shownExisting().length | number }} more — type to narrow the list.</span>
+                        </li>
+                      }
                     </ul>
                   </div>
-                } @else if (existingValues().length && draft()[f.key]) {
+                } @else if (!checking() && !checkFailed() && draft()[f.key]) {
                   <p class="md__existingNone">No existing value matches — this one is new.</p>
                 }
               }
@@ -387,7 +403,7 @@
             @case ('ref') {
               <select class="md__input" (change)="setDraftValue(f.key, $any($event.target).value)">
                 <option value="" disabled [selected]="!draft()[f.key]">Select {{ f.label.toLowerCase() }}…</option>
-                @for (r of store.approvedList(f.ref!); track r.code) {
+                @for (r of store.refOptions(f.ref!); track r.code) {
                   <option [value]="r.code" [selected]="draft()[f.key] === r.code">{{ r.label }}</option>
                 }
               </select>
