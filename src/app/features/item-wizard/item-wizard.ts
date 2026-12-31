@@ -707,6 +707,7 @@ export class ItemWizard {
 
     return {
       formType: type,
+      yarnGroupOid: num(eff['groupCode']),
       // Dyed has no visible finish field — it's always DYED for this type.
       // Color is deliberately excluded from Dyed's payload; it's for
       // display/editing only, not part of what drives the description.

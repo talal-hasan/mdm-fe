@@ -18,6 +18,7 @@ export interface PreviewComponent {
 
 export interface PreviewRequest {
   formType: string;
+  yarnGroupOid?: number; // the picked yarn group's code, as on create
   yarnFinish?: string;
   yarnSource?: string;
   countOid?: number;
