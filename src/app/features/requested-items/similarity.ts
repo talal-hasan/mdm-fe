@@ -36,9 +36,33 @@ export interface SimilarityRequestBody {
 }
 
 export interface SimilarityResult {
-  success: boolean;
-  total_db_records: number;
+  /** Null when the service doesn't say how many items it compared against. */
+  total_db_records: number | null;
   ai_top_similarity_matches: SimilarityMatch[];
+}
+
+/** The service answers with either this wrapper or the bare list of matches. */
+type SimilarityResponse =
+  | SimilarityMatch[]
+  | {
+      success?: boolean;
+      total_db_records?: number;
+      ai_top_similarity_matches?: SimilarityMatch[];
+    };
+
+/** Brings both response shapes to one, best match first. */
+function toSimilarityResult(res: SimilarityResponse | null): SimilarityResult {
+  const wrapper = Array.isArray(res) ? null : res;
+  const matches = Array.isArray(res) ? res : res?.ai_top_similarity_matches;
+  if (wrapper?.success === false || !Array.isArray(matches)) {
+    throw new Error('Similarity check did not succeed.');
+  }
+  return {
+    total_db_records: wrapper?.total_db_records ?? null,
+    ai_top_similarity_matches: [...matches].sort(
+      (a, b) => b.similarity_score_percent - a.similarity_score_percent,
+    ),
+  };
 }
 
 // The threshold the backend uses to decide auto-approve vs. manual review.
@@ -55,8 +79,8 @@ export class Similarity {
    * Calls the AI similarity service (POST {similarityApiBaseUrl}/similarity,
    * same-origin at /sim — see proxy.conf.json / nginx.conf.template).
    *
-   * It returns a plain {success, ...} body, not the {status, code, data,
-   * error} envelope the rest of the mdm API uses, takes no token, and can
+   * It returns a plain body (see SimilarityResponse), not the {status, code,
+   * data, error} envelope the rest of the mdm API uses, takes no token, and can
    * take over a minute because it asks an LLM to rank the candidates.
    */
   async check(body: SimilarityRequestBody): Promise<SimilarityResult> {
@@ -66,10 +90,9 @@ export class Similarity {
   private async checkLive(body: SimilarityRequestBody): Promise<SimilarityResult> {
     try {
       const res = await firstValueFrom(
-        this.http.post<SimilarityResult>(`${environment.similarityApiBaseUrl}/similarity`, body),
+        this.http.post<SimilarityResponse>(`${environment.similarityApiBaseUrl}/similarity`, body),
       );
-      if (!res.success) throw new Error('Similarity check did not succeed.');
-      return res;
+      return toSimilarityResult(res);
     } catch (err) {
       if (err instanceof HttpErrorResponse) {
         // status 0 means the browser never got a response: the service (or

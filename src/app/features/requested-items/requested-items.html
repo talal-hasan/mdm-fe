@@ -181,7 +181,9 @@
               }
             </span>
           </div>
-          <p class="rq__simcount">Compared against {{ res.total_db_records }} existing items</p>
+          @if (res.total_db_records !== null) {
+            <p class="rq__simcount">Compared against {{ res.total_db_records }} existing items</p>
+          }
 
           @if (!res.ai_top_similarity_matches.length) {
             <div class="rq__empty">No similar items found.</div>
