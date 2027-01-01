@@ -4,6 +4,7 @@ import { CmsLov, CmsLovEntry, CmsItemBuyerOption, CmsSupplierOption, CmsOrganiza
 import { CmsItemCreate, CmsSource, CmsDocument, CmsPreviewSelections, CMS_DOC_ACCEPT, CMS_DOC_EXTENSIONS, cmsDocTypeLabel } from './cms-item-create';
 import { CmsDocPreviewDialog } from './cms-doc-preview-dialog';
 import { CmsSearchSelect, CmsSelectOption } from './cms-search-select';
+import { CmsSupplierStore } from './cms-supplier-store';
 
 type StepId = 'organizations' | 'details' | 'documents' | 'supporting' | 'review';
 
@@ -182,7 +183,11 @@ const CMS_STATIC_GROUPS: CmsLovEntry[] = [
                     <app-cms-search-select
                       [options]="supplierSelect()"
                       [value]="supplierOid() == null ? '' : str(supplierOid())"
-                      [emptyText]="suppliers.isLoading() ? 'Loading…' : 'No suppliers available'"
+                      [emptyText]="supplierStore.loading() ? 'Loading…' : 'No suppliers available'"
+                      [noMatchText]="supplierStore.loading() ? 'No match yet, still loading' : 'No matches'"
+                      [status]="supplierStatus()"
+                      [retryable]="supplierStore.failed()"
+                      (retry)="supplierStore.load()"
                       (picked)="setSupplier(pickSupplier($event ?? ''))"
                     />
                   </div>
@@ -593,7 +598,7 @@ export class CmsItemWizard {
   protected itemTypeChoices = computed(() => this.erpReady(this.itemTypeOptions.value()));
   protected makeChoices = computed(() => this.erpReady(this.brandOptions.value()));
   protected areaChoices = computed(() => this.erpReady(this.areaOptions.value()));
-  protected suppliers = resource({ loader: async () => this.cms.listSuppliers() });
+  protected supplierStore = inject(CmsSupplierStore);
   protected buyers = resource({ loader: async () => this.cms.listItemBuyers() });
 
   // The same lists shaped for the searchable dropdowns.
@@ -604,7 +609,17 @@ export class CmsItemWizard {
   protected itemTypeSelect = computed(() => this.toOptions(this.itemTypeChoices()));
   protected makeSelect = computed(() => this.toOptions(this.makeChoices()));
   protected areaSelect = computed(() => this.toOptions(this.areaChoices()));
-  protected supplierSelect = computed(() => this.toOptions(this.suppliers.value()));
+  protected supplierSelect = computed(() => this.toOptions(this.supplierStore.suppliers()));
+  /** Shown under the supplier list until all of it is in. */
+  protected supplierStatus = computed(() => {
+    const { loading, failed, total, suppliers } = this.supplierStore;
+    if (failed()) return 'The supplier list is incomplete.';
+    if (!loading()) return '';
+    const count = total();
+    return count == null
+      ? 'Loading suppliers…'
+      : `Loading suppliers… ${suppliers().length.toLocaleString()} of ${count.toLocaleString()}`;
+  });
   protected buyerSelect = computed(() => this.toOptions(this.buyers.value()));
   protected orgOptions = resource({ loader: async () => this.cms.listOrganizations() });
 
@@ -631,7 +646,7 @@ export class CmsItemWizard {
     uom: 'UOM',
   };
 
-  protected supplierName = computed(() => this.suppliers.value()?.find((s) => s.oid === this.supplierOid())?.name ?? '—');
+  protected supplierName = computed(() => this.supplierStore.suppliers().find((s) => s.oid === this.supplierOid())?.name ?? '—');
   protected buyerName = computed(() => this.buyers.value()?.find((b) => b.oid === this.buyerOid())?.name ?? '—');
   protected selectedOrgNames = computed(() =>
     (this.orgOptions.value() ?? [])
@@ -642,6 +657,7 @@ export class CmsItemWizard {
   private previewTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
+    void this.supplierStore.load();
     effect(() => {
       const sel = this.previewSelections();
       clearTimeout(this.previewTimer);
@@ -736,7 +752,7 @@ export class CmsItemWizard {
   }
 
   protected pickSupplier(oidStr: string): CmsSupplierOption | null {
-    return (this.suppliers.value() ?? []).find((o) => this.str(o.oid) === oidStr) ?? null;
+    return this.supplierStore.suppliers().find((o) => this.str(o.oid) === oidStr) ?? null;
   }
 
   protected pickBuyer(oidStr: string): CmsItemBuyerOption | null {

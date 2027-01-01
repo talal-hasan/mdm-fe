@@ -290,16 +290,8 @@ export class CmsLov {
 
   // Plain reference lookups — not master-data-manageable (no create/sync
   // endpoints exist for either in the CMS swagger), just used to populate
-  // the item wizard's Supplier / Item Buyer fields.
-  async listSuppliers(): Promise<CmsSupplierOption[]> {
-    const res = await firstValueFrom(
-      this.http.get<ApiPage<{ oid: number; name: string }>>(`${environment.cmsApiBaseUrl}/mdm/api/v1/cms/supplier`, {
-        params: { page: '0', size: '200' },
-      }),
-    );
-    return (res.content ?? []).map((s) => ({ oid: s.oid, name: s.name }));
-  }
-
+  // the item wizard's Supplier / Item Buyer fields. Suppliers run to thousands
+  // and are loaded by CmsSupplierStore.
   async listItemBuyers(): Promise<CmsItemBuyerOption[]> {
     const res = await firstValueFrom(
       this.http.get<ApiPage<{ oid: number; name: string; employeeCode: string }>>(

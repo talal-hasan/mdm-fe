@@ -6,6 +6,9 @@ export interface CmsSelectOption {
   label: string;
 }
 
+/** Options drawn at a time; more are added as the list is scrolled. */
+const RENDER_STEP = 100;
+
 /**
  * A typeable dropdown for the CMS wizard's long lists (item names alone run
  * past 2000 rows), standing in for a native <select> that could only be
@@ -54,8 +57,8 @@ export interface CmsSelectOption {
       [cdkConnectedOverlayScrollStrategy]="scrollStrategy"
       (detach)="open.set(false)"
     >
-      <div class="ss__menu" role="listbox" #menu>
-        @for (o of filtered(); track o.value; let i = $index) {
+      <div class="ss__menu" role="listbox" #menu (scroll)="onScroll($event)">
+        @for (o of visible(); track o.value; let i = $index) {
           <button
             type="button"
             class="ss__option"
@@ -67,7 +70,15 @@ export interface CmsSelectOption {
             (mousedown)="$event.preventDefault(); choose(o)"
           >{{ o.label }}</button>
         } @empty {
-          <div class="ss__empty">{{ options().length ? 'No matches' : emptyText() }}</div>
+          <div class="ss__empty">{{ options().length ? noMatchText() : emptyText() }}</div>
+        }
+        @if (status()) {
+          <div class="ss__status" role="status" (mousedown)="$event.preventDefault()">
+            <span>{{ status() }}</span>
+            @if (retryable()) {
+              <button type="button" class="ss__retry" (click)="retry.emit()">Retry</button>
+            }
+          </div>
         }
       </div>
     </ng-template>
@@ -117,6 +128,7 @@ export interface CmsSelectOption {
       max-height: 260px;
       overflow-y: auto;
       overflow-x: hidden;
+      scroll-padding-bottom: 34px;
       background: var(--mdm-card);
       border: 1px solid var(--mdm-outline-variant);
       border-radius: var(--mdm-radius-sm);
@@ -140,6 +152,26 @@ export interface CmsSelectOption {
     }
     .ss__option--on { color: var(--mdm-accent); font-weight: 600; }
     .ss__option--hl { background: var(--mdm-accent-tint); color: var(--mdm-accent); }
+    .ss__status {
+      position: sticky;
+      bottom: 0;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--mdm-text-3);
+      background: var(--mdm-card);
+      border-top: 1px solid var(--mdm-outline-variant);
+    }
+    .ss__retry {
+      padding: 0;
+      font: inherit;
+      color: var(--mdm-accent);
+      background: none;
+      border: 0;
+      cursor: pointer;
+    }
     .ss__empty {
       padding: 12px;
       font-size: 12px;
@@ -154,6 +186,11 @@ export class CmsSearchSelect {
   placeholder = input<string>('Type to search…');
   emptyText = input<string>('Loading…');
   disabled = input<boolean>(false);
+  noMatchText = input<string>('No matches');
+  /** A note pinned under the list, e.g. while options are still arriving. */
+  status = input<string>('');
+  retryable = input<boolean>(false);
+  retry = output<void>();
   /** The chosen option's value, or null when the selection is cleared. */
   picked = output<string | null>();
 
@@ -163,6 +200,10 @@ export class CmsSearchSelect {
   // list is unfiltered; reopening a filled field must not read as cleared.
   protected typed = signal(false);
   protected highlight = signal(0);
+  private limit = signal(RENDER_STEP);
+  // A choice from far down a long list is shown first on reopening, rather
+  // than drawing every row above it.
+  private pinned = signal('');
 
   private trigger = viewChild<ElementRef<HTMLInputElement>>('trigger');
   private menu = viewChild<ElementRef<HTMLElement>>('menu');
@@ -187,12 +228,18 @@ export class CmsSearchSelect {
   protected filtered = computed(() => {
     const words = this.typed() ? this.filter().trim().toLowerCase().split(/\s+/).filter(Boolean) : [];
     const all = this.options();
-    if (!words.length) return all;
+    if (!words.length) {
+      const pin = this.pinned();
+      const chosen = pin ? all.find((o) => o.value === pin) : undefined;
+      return chosen ? [chosen, ...all.filter((o) => o !== chosen)] : all;
+    }
     return all.filter((o) => {
       const label = o.label.toLowerCase();
       return words.every((w) => label.includes(w));
     });
   });
+
+  protected visible = computed(() => this.filtered().slice(0, this.limit()));
 
   protected asInput = (e: Event): string => (e.target as HTMLInputElement).value;
 
@@ -205,9 +252,12 @@ export class CmsSearchSelect {
       this.typed.set(false);
       this.filter.set('');
       const idx = this.options().findIndex((o) => o.value === this.value());
-      this.highlight.set(Math.max(idx, 0));
+      const far = idx >= RENDER_STEP;
+      this.pinned.set(far ? this.value() : '');
+      this.limit.set(RENDER_STEP);
+      this.highlight.set(far ? 0 : Math.max(idx, 0));
       this.open.set(true);
-      if (idx > 0) queueMicrotask(() => this.scrollHighlightIntoView());
+      if (idx > 0 && !far) queueMicrotask(() => this.scrollHighlightIntoView());
     }
   }
 
@@ -226,6 +276,9 @@ export class CmsSearchSelect {
     this.filter.set(v);
     this.typed.set(true);
     this.highlight.set(0);
+    this.limit.set(RENDER_STEP);
+    const menu = this.menu()?.nativeElement;
+    if (menu) menu.scrollTop = 0;
   }
 
   protected onKey(e: KeyboardEvent): void {
@@ -234,7 +287,8 @@ export class CmsSearchSelect {
       case 'ArrowDown':
         e.preventDefault();
         if (!this.open()) { this.openList(); return; }
-        this.highlight.update((i) => Math.min(i + 1, list.length - 1));
+        this.highlight.update((i) => Math.max(Math.min(i + 1, list.length - 1), 0));
+        if (this.highlight() >= this.limit()) this.limit.update((n) => n + RENDER_STEP);
         this.scrollHighlightIntoView();
         break;
       case 'ArrowUp':
@@ -262,6 +316,12 @@ export class CmsSearchSelect {
     }
   }
 
+  protected onScroll(e: Event): void {
+    const el = e.target as HTMLElement;
+    if (el.scrollTop + el.clientHeight < el.scrollHeight - 80) return;
+    if (this.limit() < this.filtered().length) this.limit.update((n) => n + RENDER_STEP);
+  }
+
   protected choose(o: CmsSelectOption): void {
     this.picked.emit(o.value);
     this.open.set(false);
@@ -276,6 +336,11 @@ export class CmsSearchSelect {
   }
 
   private scrollHighlightIntoView(): void {
+    // After a render, so a row just added by the keyboard exists.
+    setTimeout(() => this.scrollToHighlight());
+  }
+
+  private scrollToHighlight(): void {
     const menu = this.menu()?.nativeElement;
     const row = menu?.children.item(this.highlight()) as HTMLElement | null;
     row?.scrollIntoView({ block: 'nearest' });
